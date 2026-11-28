@@ -28,7 +28,20 @@ internal static class DatabaseSeeder
         var skirts = new Category { Name = "Skirts", Slug = "women-skirts", Parent = women };
         Category[] categories = [men, women, shirts, trousers, dresses, skirts];
 
-        Product[] products =
+        var products = CreateProducts(shirts, trousers, dresses, skirts);
+
+        dbContext.Categories.AddRange(categories);
+        dbContext.Products.AddRange(products);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Seeded {CategoryCount} categories and {ProductCount} products",
+            categories.Length, products.Length);
+    }
+
+    /// <summary>The demo catalogue: 3 products per leaf category.</summary>
+    private static Product[] CreateProducts(Category shirts, Category trousers, Category dresses, Category skirts)
+    {
+        return
         [
             // ---- Men > Shirts ----
             CreateProduct("Áo sơ mi Oxford trắng", "ao-so-mi-oxford-trang", "Saigon Thread", shirts,
@@ -107,13 +120,6 @@ internal static class DatabaseSeeder
                 Variant("MKD-DSK-LBL-S", "S", "Light Blue", 420_000m, 13),
                 Variant("MKD-DSK-LBL-M", "M", "Light Blue", 420_000m, 16)),
         ];
-
-        dbContext.Categories.AddRange(categories);
-        dbContext.Products.AddRange(products);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        logger.LogInformation("Seeded {CategoryCount} categories and {ProductCount} products",
-            categories.Length, products.Length);
     }
 
     private static Product CreateProduct(

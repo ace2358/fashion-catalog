@@ -11,6 +11,8 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   host port 5433 by default)
 - Application: typed exceptions with a stable `code` (`AppException` base + NotFound/Conflict/BusinessRule/
   PreconditionFailed/PreconditionRequired), `IAppDbContext`, `AddApplication()` (validators, HybridCache 10 min)
+- Error codes as constants in `Application/Common/Errors/ErrorCodes` ("area.reason" format): `validation.failed`,
+  `request.concurrency_conflict`, `db.unique_violation`, `db.check_violation`, `server.internal_error`
 - Infrastructure: `AppDbContext` (Npgsql + snake_case), `DatabaseOptions` validated on start,
   DB health check, `AddInfrastructure(configuration)`
 - Domain: `Category`, `Product`, `ProductVariant`, `ProductImage`, `ProductStatus`, `IAuditableEntity`;
@@ -54,3 +56,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | --- | --- | --- |
 | B0 Scaffold | Done | Build OK; `docker compose up -d` healthy; `dotnet run` → `/health` 200 (503 with DB stopped), `/swagger` 200, `/openapi/v1.json` 200, unknown route → 404 ProblemDetails with traceId, CORS preflight from :5173 OK. No tests yet (B6). EF/Npgsql pinned to 10.x (11.x targets .NET 11); FluentAssertions pinned to 7.2.0 (v8 needs a commercial licence). |
 | B1 Domain + DB | Done | Migration applied and seed ran on startup (6/12/33 rows); second start logs "Seed skipped". Verified in psql: all indexes and CHECKs present, xmin changes on UPDATE, CHECK rejects stock -1, inactive variant stored as false. Design-time decision: SKUs never reused (CLAUDE.md updated). |
+| B1 review fixes | Done | Post-merge review with the new project skills. ef-migration checklist passed (snake_case, CHECKs, partial/GIN/trigram indexes, no real xmin column, no pending model changes). Fixed: inline error codes → `ErrorCodes` constants (generic codes renamed to "area.reason"); `DatabaseSeeder.SeedAsync` split (data moved to `CreateProducts`), re-verified on a throwaway DB (6/12/33). |
