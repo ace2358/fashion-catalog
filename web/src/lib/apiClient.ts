@@ -32,3 +32,8 @@ function toApiError(error: unknown): unknown {
   const problem = isProblemDetails(data) ? data : { title: `Request failed with status ${status}`, status }
   return new ApiError(status, problem, { cause: error })
 }
+
+/** The API returns image URLs relative to its own origin, e.g. "/uploads/...". */
+export function toAssetUrl(path: string): string {
+  return `${baseUrl}${path}`
+}
