@@ -1,5 +1,6 @@
 using FashionCatalog.Application.Common;
 using FashionCatalog.Application.Features.Products;
+using FashionCatalog.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FashionCatalog.Api.Controllers;
@@ -11,6 +12,43 @@ namespace FashionCatalog.Api.Controllers;
 public sealed class ProductsController(ProductService productService) : ControllerBase
 {
     private const string ProblemJson = "application/problem+json";
+
+    /// <summary>
+    /// Paged product list. Variant filters (price, size, color) must all match the same variant.
+    /// Sort: name, -name, price, -price, createdAt, -createdAt (default). pageSize max 100.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType<PagedResponse<ProductListItemDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, ProblemJson)]
+    public async Task<ActionResult<PagedResponse<ProductListItemDto>>> ListAsync(
+        [FromQuery] string? q,
+        [FromQuery] Guid? categoryId,
+        [FromQuery] ProductStatus? status,
+        [FromQuery] decimal? minPrice,
+        [FromQuery] decimal? maxPrice,
+        [FromQuery] string? size,
+        [FromQuery] string? color,
+        [FromQuery] string sort = ProductListQuery.DefaultSort,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = ProductListQuery.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        // Separate parameters (not one [FromQuery] object) so OpenAPI lists them with camelCase names.
+        var query = new ProductListQuery
+        {
+            Q = q,
+            CategoryId = categoryId,
+            Status = status,
+            MinPrice = minPrice,
+            MaxPrice = maxPrice,
+            Size = size,
+            Color = color,
+            Sort = sort,
+            Page = page,
+            PageSize = pageSize,
+        };
+        return await productService.ListAsync(query, cancellationToken);
+    }
 
     /// <summary>Product with its variants and images. Returns the version as ETag; 304 if If-None-Match matches.</summary>
     [HttpGet("{id:guid}")]

@@ -15,6 +15,12 @@ public interface IAppDbContext
     DbSet<ProductVariant> ProductVariants { get; }
     DbSet<ProductImage> ProductImages { get; }
 
+    /// <summary>
+    /// Products whose name contains <paramref name="text"/>, case-insensitive. Implemented with PostgreSQL
+    /// ILIKE (served by the trigram index), which is provider-specific, so it lives in Infrastructure.
+    /// </summary>
+    IQueryable<Product> ProductsWithNameContaining(string text);
+
     /// <summary>Used to set the original concurrency token (If-Match version) before saving.</summary>
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;
 

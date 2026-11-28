@@ -14,8 +14,38 @@ public sealed class ProductService(
     IAppDbContext dbContext,
     IValidator<CreateProductRequest> createValidator,
     IValidator<UpdateProductRequest> updateValidator,
+    IValidator<ProductListQuery> listQueryValidator,
     TimeProvider timeProvider)
 {
+    public async Task<PagedResponse<ProductListItemDto>> ListAsync(
+        ProductListQuery query, CancellationToken cancellationToken)
+    {
+        await listQueryValidator.ValidateAndThrowAsync(query, cancellationToken);
+
+        var search = TextNormalizer.TrimToNull(query.Q);
+        var products = (search is null ? dbContext.Products : dbContext.ProductsWithNameContaining(search))
+            .AsNoTracking()
+            .ApplyFilters(query);
+
+        // Two queries: COUNT(*) for the pager, then one page of rows. Offset paging is fine for an
+        // admin list capped at 100 rows per page (keyset paging is the documented improvement).
+        var totalCount = await products.CountAsync(cancellationToken);
+        var offset = (query.Page - 1) * query.PageSize;
+
+        List<ProductListItemDto> items = [];
+        if (offset < totalCount) // skip the second query for an empty result or a page past the end
+        {
+            items = await products
+                .ApplySort(query.Sort)
+                .Skip(offset)
+                .Take(query.PageSize)
+                .Select(ProductMappings.ToListItemDto)
+                .ToListAsync(cancellationToken);
+        }
+
+        return new PagedResponse<ProductListItemDto>(items, query.Page, query.PageSize, totalCount);
+    }
+
     public async Task<ProductDto> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var product = await dbContext.Products

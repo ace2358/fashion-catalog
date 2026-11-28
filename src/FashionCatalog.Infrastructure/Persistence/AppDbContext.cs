@@ -26,6 +26,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
+    public IQueryable<Product> ProductsWithNameContaining(string text)
+    {
+        // Escape LIKE wildcards so "50%" or "a_b" are searched literally. The escape character must be
+        // passed explicitly: the two-argument ILike() generates ESCAPE '', which turns escaping off.
+        const string escapeCharacter = @"\";
+        var escaped = text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+        var pattern = $"%{escaped}%";
+        return Products.Where(product => EF.Functions.ILike(product.Name, pattern, escapeCharacter));
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try
