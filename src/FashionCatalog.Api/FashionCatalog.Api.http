@@ -1,9 +1,13 @@
 # Requests for Visual Studio / VS Code (REST Client). Run them top to bottom.
-# Until GET /categories exists (slice B5), copy a leaf category id from the database:
-#   docker exec fashion-catalog-db psql -U fashion -d fashion_catalog -c "select id, name from categories"
 
 @baseUrl = http://localhost:5080/api/v1
-@categoryId = 00000000-0000-0000-0000-000000000000
+
+### Categories (flat list, parents first) -> 200
+# @name categories
+GET {{baseUrl}}/categories
+
+# Index 2 = the first child category (Women > Dresses with the seed data).
+@categoryId = {{categories.response.body.$[2].id}}
 
 ### List: default (newest first, 20 per page) -> 200 { items, page, pageSize, totalCount, totalPages }
 GET {{baseUrl}}/products
@@ -167,6 +171,43 @@ POST {{baseUrl}}/variants/{{variantId}}/stock-adjustments
 Content-Type: application/json
 
 { "delta": 0, "reason": "" }
+
+### ---------- Images (put any small .png/.jpg/.webp next to this file as sample.png) ----------
+
+### Upload an image (multipart: file + altText) -> 201 { id, url, sortOrder, altText }
+# @name upload
+POST {{baseUrl}}/products/{{productId}}/images
+Content-Type: multipart/form-data; boundary=----FashionCatalogBoundary
+
+------FashionCatalogBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< ./sample.png
+------FashionCatalogBoundary
+Content-Disposition: form-data; name="altText"
+
+Front view
+------FashionCatalogBoundary--
+
+@imageId = {{upload.response.body.$.id}}
+
+### The image is served as a static file (url from the upload response)
+GET http://localhost:5080{{upload.response.body.$.url}}
+
+### A text file named .png is rejected by its first bytes -> 400 errors.file
+POST {{baseUrl}}/products/{{productId}}/images
+Content-Type: multipart/form-data; boundary=----FashionCatalogBoundary
+
+------FashionCatalogBoundary
+Content-Disposition: form-data; name="file"; filename="fake.png"
+Content-Type: image/png
+
+this is not an image
+------FashionCatalogBoundary--
+
+### Delete the image (row, then file) -> 204
+DELETE {{baseUrl}}/products/{{productId}}/images/{{imageId}}
 
 ### Delete (soft) -> 204
 DELETE {{baseUrl}}/products/{{productId}}

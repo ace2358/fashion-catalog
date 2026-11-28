@@ -79,6 +79,26 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   - verified: 100 parallel −1 on stock 10 → exactly 10×200, 90×422, final stock 0
   - reason written to the structured log (no stock ledger in v1)
 - `ETagHelper.ParseIfMatch` shared by product and variant updates (428 missing, 412 unparseable/stale)
+- Caching: `GET /products/{id}` reads through HybridCache (key and tag `product:{id}`, 10 min, in-memory).
+  The tag is removed AFTER every successful write: product PUT/DELETE, variant add/update, stock adjustment
+  (`StockWriter` returns the product id) and image upload/delete. PUT re-reads and re-fills the cache.
+  "Not found" is thrown inside the cache factory, so it is never cached. Stock decisions never read the cache.
+  Verified by counting SQL commands: repeat GET = 0 queries; GET after each kind of write = fresh data.
+- Images (`ProductImagesController` + `ImageService`):
+  - `POST /api/v1/products/{productId}/images` (multipart `file` + `altText`) → 201 `{ id, url, sortOrder, altText }`,
+    `Location` = the product; type detected from magic bytes (JPEG `FF D8 FF`, PNG `89 50 4E 47…`,
+    WebP `RIFF….WEBP`), never from the file name or Content-Type; file name generated server-side
+    (`{productId}/{guid v7}.{ext}`); empty/missing/over 5 MB/wrong type → 400 `errors.file`; body over ~5 MB → 413
+    `request.too_large`; max 10 images per product (`Product.CanAddImage`) → 422 `image.limit_reached`;
+    unknown product → 404; if the DB save fails the stored file is deleted again
+  - `DELETE /api/v1/products/{productId}/images/{imageId}` → 204: row first, then file (a failed file delete only
+    leaves an unused file, logged as a warning); unknown → 404 `image.not_found`
+  - `IFileStorage` (Application) → `LocalFileStorage` (Infrastructure): `wwwroot/uploads`, served by static files at
+    `/uploads/...`; paths are checked to stay inside the upload folder
+- `GET /api/v1/categories` → flat list `{ id, name, slug, parentId }`, top-level first, then by name
+- Request body limit 1 MB (Kestrel); the upload action allows ~5 MB. Too large → 413 `request.too_large`
+  (`BadHttpRequestException` mapped in `GlobalExceptionHandler`; `ReadFormBeforeBinding` filter makes the
+  upload's 413 reach the handler instead of becoming a 400 inside model binding)
 
 ## Simplified on purpose (v1)
 
@@ -106,6 +126,12 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - "Active product needs an active variant" is checked per request: two admins deactivating the last two
   active variants at the same moment could both succeed (would need a lock on the product row)
 - GET /products/{id} has no If-None-Match/304 (removed in B4, see slice log)
+- HybridCache is in-memory per instance: with several API instances, invalidation is local (Redis as the
+  distributed level + a backplane is the scale-out step). A GET that started before a write can, in a rare
+  race, put the old version back in the cache; the 10-minute expiry bounds it
+- Images: uploads are buffered in memory (max 5 MB each); no resizing/thumbnails; no image re-ordering endpoint;
+  image URLs are relative (`/uploads/...`), the client prefixes the API origin
+- `GET /categories` returns a plain array (small reference data), not `PagedResponse`
 - Missing-property errors from the JSON serializer are reported under `$` without the field name
   (the generic message hides .NET type names)
 
@@ -126,3 +152,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B2 Product CRUD | Done | 22 curl scenarios pass (200/201/204/304/400/404/409/412/422/428), incl. reuse of a deleted product's slug (201) and of its SKU (409). Race: 5 parallel PUTs with one ETag → 1×200, 4×412. Log clean (0 WRN/ERR). Fixed on the way: request logging logged handled 4xx as 500 (pipeline order); OpenAPI showed enums as integers (MVC vs HTTP JSON options); EF logged expected unique violations at Error. Deferred by plan: integration tests (B6), cache invalidation (B5, no cache yet), `ProductListItemDto` (B3). |
 | B3 Product list | Done | 22 list scenarios pass (filters, sorts, paging, past-the-end page, 6×400). Verified escaping: "50%" matches only the literal, "50_" matches nothing. EXPLAIN shows `ix_products_name_trgm` serving `ILIKE` (on 12 rows the planner may prefer the partial slug index). OpenAPI lists camelCase query params and `PagedResponseOfProductListItemDto`. Fixed on the way: two-argument `EF.Functions.ILike` generates `ESCAPE ''` (escaping off) → pass `\` explicitly. Tests deferred to B6. |
 | B4 Variants + stock | Done | 24 scenarios pass (201/200/400/404/409/412/422/428). Stock race: 100 parallel −1 on stock 10 → exactly 10×200, 90×422, final 0 (counted with one result file per request). Log clean. Design change (agreed): GET /products/{id} no longer answers 304 — its ETag is the product row version, which variant/stock changes do not touch, so a 304 could serve stale stock; now `Cache-Control: no-cache`, ETag kept for If-Match (CLAUDE.md, plan.md updated). Stock SQL extends the CLAUDE.md statement with a soft-delete EXISTS (raw SQL bypasses query filters). POST variant reuses `CreateVariantRequest`. Tests deferred to B6, cache invalidation to B5. |
+| B5 Cache + images + categories | Done | 24 scenarios pass. Cache verified by counting SQL commands per GET (repeat GET = 0; fresh data after stock, variant, product, image writes; 404 never cached). Upload accepts real PNG/JPEG/WebP bytes, rejects a renamed .exe and HTML (magic bytes), empty/missing/oversized files (400), 7 MB body (413), 11th image (422); delete removes row and file. Fixed on the way: a too-large multipart body was turned into a 400 with an internal message by MVC model binding → `ReadFormBeforeBinding` resource filter; `RequestFormLimits` dropped so one limit applies. Tests deferred to B6. |

@@ -13,8 +13,8 @@ internal sealed class ProductImageConfiguration : IEntityTypeConfiguration<Produ
         builder.HasKey(image => image.Id);
         builder.Property(image => image.Id).ValueGeneratedNever(); // Guid v7 is set in the domain
 
-        builder.Property(image => image.Url).HasMaxLength(500).IsRequired();
-        builder.Property(image => image.AltText).HasMaxLength(200);
+        builder.Property(image => image.Url).HasMaxLength(ProductImage.UrlMaxLength).IsRequired();
+        builder.Property(image => image.AltText).HasMaxLength(ProductImage.AltTextMaxLength);
 
         // Images are always loaded per product, in display order.
         builder.HasIndex(image => new { image.ProductId, image.SortOrder });

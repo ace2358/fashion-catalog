@@ -12,6 +12,7 @@ public sealed class Product : IAuditableEntity
     public const int SlugMaxLength = 220;
     public const int DescriptionMaxLength = 4000;
     public const int BrandMaxLength = 100;
+    public const int MaxImages = 10;
 
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public required string Name { get; set; }
@@ -41,6 +42,12 @@ public sealed class Product : IAuditableEntity
 
     public List<ProductVariant> Variants { get; } = [];
     public List<ProductImage> Images { get; } = [];
+
+    /// <summary>Business rule: at most <see cref="MaxImages"/> images per product.</summary>
+    public bool CanAddImage() => Images.Count < MaxImages;
+
+    /// <summary>Next position at the end of the gallery.</summary>
+    public int NextImageSortOrder() => Images.Count == 0 ? 0 : Images.Max(image => image.SortOrder) + 1;
 
     public bool HasActiveVariant() => Variants.Any(variant => variant.IsActive);
 

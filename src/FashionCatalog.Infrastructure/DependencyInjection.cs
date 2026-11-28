@@ -1,6 +1,7 @@
 using FashionCatalog.Application.Abstractions;
 using FashionCatalog.Infrastructure.Persistence;
 using FashionCatalog.Infrastructure.Persistence.Interceptors;
+using FashionCatalog.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -43,6 +44,7 @@ public static class DependencyInjection
         // Services ask for IAppDbContext; it is the same scoped AppDbContext instance.
         services.AddScoped<IAppDbContext>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
         services.AddScoped<IStockWriter, StockWriter>();
+        services.AddSingleton<IFileStorage, LocalFileStorage>(); // swap for a blob-storage implementation later
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database");

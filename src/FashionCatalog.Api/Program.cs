@@ -11,6 +11,9 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Request bodies are limited to 1 MB (JSON); the image upload action raises its own limit to ~5 MB.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
+
 // ---------- Services ----------
 
 builder.Services.AddSerilog((services, logger) => logger

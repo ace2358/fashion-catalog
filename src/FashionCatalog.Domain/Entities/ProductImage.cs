@@ -2,6 +2,9 @@ namespace FashionCatalog.Domain.Entities;
 
 public sealed class ProductImage
 {
+    public const int UrlMaxLength = 500;
+    public const int AltTextMaxLength = 200;
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
 
     public Guid ProductId { get; set; }
