@@ -19,7 +19,7 @@ Status per slice, simplifications and open points: [PROGRESS.md](PROGRESS.md).
 
 ## Run locally
 
-Prerequisites: .NET 10 SDK, Docker Desktop. (Front-end, once added: Node 22.)
+Prerequisites: .NET 10 SDK, Docker Desktop; for the front-end Node 22 LTS (22.22 or newer).
 
 ```powershell
 # 1. Database (PostgreSQL 17 on localhost:5433)
@@ -34,7 +34,16 @@ dotnet user-secrets set "Database:ConnectionString" `
 # 3. API on http://localhost:5080
 #    In Development it applies the EF Core migrations and seeds demo data (6 categories, 12 products).
 dotnet run --project src/FashionCatalog.Api
+
+# 4. Front-end on http://localhost:5173 (in a second terminal)
+cd web
+Copy-Item .env.example .env
+npm ci
+npm run dev
 ```
+
+Front-end scripts: `npm run build`, `npm run lint`, and `npm run gen:api`, which regenerates
+[web/src/types/api.d.ts](web/src/types/api.d.ts) from the running API (run it after every API change).
 
 - Swagger UI: http://localhost:5080/swagger · OpenAPI: http://localhost:5080/openapi/v1.json
 - Health: http://localhost:5080/health (503 if the database is unreachable)
@@ -137,6 +146,10 @@ ProblemDetails. Provider-specific code (the stock SQL, `ILIKE`, Npgsql error map
 **Stack:** ASP.NET Core 10 controllers · EF Core 10 + Npgsql · PostgreSQL 17 · FluentValidation ·
 HybridCache · built-in OpenAPI + Swagger UI · Serilog · xUnit, FluentAssertions, Testcontainers.
 
+**Front-end stack** (exact versions in `web/package-lock.json`): Node 22 · React 19.3 · TypeScript 5.9 (strict) · Vite 8.4 ·
+React Router 8.5 · TanStack Query 5.108 · Axios 1.21 · React Hook Form 7.92 + Zod 4.6 · Tailwind CSS 4.3 +
+shadcn/ui (Radix) · Sonner 2.0 · openapi-typescript 7.13.
+
 ## Database
 
 | Table | Key columns and constraints |
@@ -200,6 +213,7 @@ ends with the id for stable paging; `ILIKE` input is escaped so `%` and `_` are 
 | `POSTGRES_PORT` | docker compose | `5433` | host port (5433 avoids a local PostgreSQL on 5432) |
 | `Database__ConnectionString` | API | none | required; or user-secret `Database:ConnectionString`. The API refuses to start without it. |
 | `Cors__AllowedOrigins__0` | API | `http://localhost:5173` | origins allowed to call the API (array) |
+| `VITE_API_BASE_URL` | web | `http://localhost:5080` in `web/.env.example` | required; API origin without `/api/v1`. Read at build time, visible in the browser. |
 | `ASPNETCORE_ENVIRONMENT` | API | `Development` (launch profile) | Development: migrations + seed on start, Swagger UI |
 
 ## Limitations and future improvements
