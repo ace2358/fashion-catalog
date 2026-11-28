@@ -1,3 +1,4 @@
+using FashionCatalog.Application.Common.Errors;
 using FashionCatalog.Application.Common.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
@@ -30,16 +31,16 @@ internal sealed class GlobalExceptionHandler(
 
             // Backstops: services should normally turn these into the exceptions above.
             DbUpdateConcurrencyException => CreateProblem(StatusCodes.Status412PreconditionFailed, "Precondition Failed",
-                "concurrency_conflict", "The resource was changed by another request. Reload it and try again."),
+                ErrorCodes.ConcurrencyConflict, "The resource was changed by another request. Reload it and try again."),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } =>
                 CreateProblem(StatusCodes.Status409Conflict, "Conflict",
-                    "unique_violation", "A record with the same unique value already exists."),
+                    ErrorCodes.UniqueViolation, "A record with the same unique value already exists."),
             DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.CheckViolation } } =>
                 CreateProblem(StatusCodes.Status422UnprocessableEntity, "Business rule violated",
-                    "check_violation", "The change breaks a data rule (for example, a negative price or stock)."),
+                    ErrorCodes.CheckViolation, "The change breaks a data rule (for example, a negative price or stock)."),
 
             _ => CreateProblem(StatusCodes.Status500InternalServerError, "Internal Server Error",
-                "internal_error", "An unexpected error occurred."),
+                ErrorCodes.InternalError, "An unexpected error occurred."),
         };
 
         var status = problem.Status!.Value;
@@ -93,7 +94,7 @@ internal sealed class GlobalExceptionHandler(
             Status = StatusCodes.Status400BadRequest,
             Title = "One or more validation errors occurred.",
             Detail = "See the errors property for details.",
-            Extensions = { ["code"] = "validation.failed" },
+            Extensions = { ["code"] = ErrorCodes.ValidationFailed },
         };
     }
 
