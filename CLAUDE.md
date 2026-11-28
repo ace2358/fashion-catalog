@@ -149,7 +149,8 @@ Data and persistence
 - String max lengths in validators match the EF configuration.
 - Never edit an applied migration; add a new one with a descriptive name (e.g. `AddProductImages`).
 - Seed is idempotent and runs only in Development.
-- Soft-deleted rows are invisible everywhere (global filter); slugs/SKUs of deleted rows can be reused.
+- Soft-deleted rows are invisible everywhere (global filter); slugs of deleted products can be reused,
+  SKUs are never reused (plain unique index, a SKU stays taken after its product is deleted).
 
 Code style
 - Nullable reference types on; file-scoped namespaces; `sealed` classes by default;

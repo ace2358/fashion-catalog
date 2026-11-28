@@ -11,8 +11,19 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   host port 5433 by default)
 - Application: typed exceptions with a stable `code` (`AppException` base + NotFound/Conflict/BusinessRule/
   PreconditionFailed/PreconditionRequired), `IAppDbContext`, `AddApplication()` (validators, HybridCache 10 min)
-- Infrastructure: `AppDbContext` (Npgsql + snake_case, no entities yet), `DatabaseOptions` validated on start,
+- Infrastructure: `AppDbContext` (Npgsql + snake_case), `DatabaseOptions` validated on start,
   DB health check, `AddInfrastructure(configuration)`
+- Domain: `Category`, `Product`, `ProductVariant`, `ProductImage`, `ProductStatus`, `IAuditableEntity`;
+  Guid v7 ids set in the domain; `Product.HasActiveVariant()` rule; no package references
+- Schema (migration `InitialCreate`): snake_case tables; `attributes` jsonb (default `{}`) with GIN index;
+  `xmin` concurrency token on products and variants; CHECK price >= 0, stock >= 0, status in enum values;
+  unique sku (never reused), unique (product_id, size, color), unique slug among non-deleted products (partial);
+  `(category_id, status, created_at desc)` index; pg_trgm extension + trigram index on name;
+  soft-delete query filter on products, also applied to their variants and images
+- `AuditableEntityInterceptor` sets CreatedAt/UpdatedAt from `TimeProvider`
+- Development startup applies migrations and seeds (idempotent): 6 categories (Men > Shirts/Trousers,
+  Women > Dresses/Skirts), 12 products (Vietnamese + English names, fictional brands), 33 variants, VND prices,
+  one Draft and one Archived product, one inactive and some out-of-stock variants
 - Api: `GlobalExceptionHandler` → ProblemDetails (400/404/409/412/422/428/500, plus 23505/23514/concurrency
   backstops), `traceId` + `instance` on every problem, JSON options (enums as strings, unknown properties rejected),
   OpenAPI + Swagger UI (Development), CORS from config (exposes `ETag`, `Location`), `/health` with DB check,
@@ -26,6 +37,9 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - Offset paging capped at 100 (keyset/cursor paging is the improvement)
 - HTTP only for local dev (no HTTPS redirection; TLS would terminate at a reverse proxy in production)
 - OpenAPI/Swagger UI exposed in Development only
+- Migrations applied automatically on startup in Development (production would run them as a deploy step)
+- SKUs are never reused, even after their product is soft-deleted (plain unique index)
+- Product attributes stored as `JsonDocument`/jsonb without a schema (typed attribute definitions are future work)
 
 ## Designed only (not built)
 
@@ -38,4 +52,5 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 
 | Slice | Status | Notes |
 | --- | --- | --- |
-| B0 Scaffold | Done | Build OK; `docker compose up -d` healthy; `dotnet run` → `/health` 200 (503 with DB stopped), `/swagger` 200 (Scalar swapped for Swagger UI on request; built-in OpenAPI document kept), `/openapi/v1.json` 200, unknown route → 404 ProblemDetails with traceId, CORS preflight from :5173 OK. No tests yet (B6). EF/Npgsql pinned to 10.x (11.x targets .NET 11); FluentAssertions pinned to 7.2.0 (v8 needs a commercial licence). |
+| B0 Scaffold | Done | Build OK; `docker compose up -d` healthy; `dotnet run` → `/health` 200 (503 with DB stopped), `/swagger` 200, `/openapi/v1.json` 200, unknown route → 404 ProblemDetails with traceId, CORS preflight from :5173 OK. No tests yet (B6). EF/Npgsql pinned to 10.x (11.x targets .NET 11); FluentAssertions pinned to 7.2.0 (v8 needs a commercial licence). |
+| B1 Domain + DB | Done | Migration applied and seed ran on startup (6/12/33 rows); second start logs "Seed skipped". Verified in psql: all indexes and CHECKs present, xmin changes on UPDATE, CHECK rejects stock -1, inactive variant stored as false. Design-time decision: SKUs never reused (CLAUDE.md updated). |

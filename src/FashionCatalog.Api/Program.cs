@@ -4,6 +4,7 @@ using FashionCatalog.Api.Middleware;
 using FashionCatalog.Api.Options;
 using FashionCatalog.Application;
 using FashionCatalog.Infrastructure;
+using FashionCatalog.Infrastructure.Persistence;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -63,7 +64,10 @@ app.UseSerilogRequestLogging();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();               // /openapi/v1.json (built-in generator)
+    // Apply migrations and seed demo data on startup (Development only).
+    await app.Services.InitializeDatabaseAsync();
+
+    app.MapOpenApi();              // /openapi/v1.json (built-in generator)
     app.UseSwaggerUI(options =>     // /swagger (UI only; it renders the built-in document)
     {
         options.SwaggerEndpoint("/openapi/v1.json", "FashionCatalog API v1");
@@ -76,7 +80,7 @@ app.UseCors();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
-app.Run();
+await app.RunAsync();
 
 // Lets WebApplicationFactory<Program> in the test project reach this class.
 public partial class Program;
