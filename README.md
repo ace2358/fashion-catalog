@@ -17,8 +17,16 @@ dotnet user-secrets set "Database:ConnectionString" `
   "Host=localhost;Port=5433;Database=fashion_catalog;Username=fashion;Password=<your password>" `
   --project src/FashionCatalog.Api
 
-# 3. API
+# 3. API (in Development it applies EF migrations and seeds demo data on startup)
 dotnet run --project src/FashionCatalog.Api
+```
+
+To manage migrations by hand (requires `dotnet tool install --global dotnet-ef`):
+
+```powershell
+dotnet ef database update --project src/FashionCatalog.Infrastructure --startup-project src/FashionCatalog.Api
+dotnet ef migrations add <Name> --project src/FashionCatalog.Infrastructure `
+  --startup-project src/FashionCatalog.Api --output-dir Persistence/Migrations
 ```
 
 - API docs (Swagger UI): http://localhost:5080/swagger
