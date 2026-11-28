@@ -33,6 +33,16 @@ dotnet ef migrations add <Name> --project src/FashionCatalog.Infrastructure `
 - OpenAPI document: http://localhost:5080/openapi/v1.json
 - Health check: http://localhost:5080/health (503 if the database is unreachable)
 
+## Run the tests
+
+```powershell
+dotnet test   # Docker Desktop must be running
+```
+
+Integration tests start a throwaway PostgreSQL 17 container (Testcontainers) and call the real API in memory
+(`WebApplicationFactory`); your local database is not touched. Unit tests cover the request validator,
+domain rules and slug generation.
+
 ## Environment variables
 
 | Variable | Used by | Default | Notes |
