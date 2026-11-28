@@ -1,0 +1,117 @@
+# Requests for Visual Studio / VS Code (REST Client). Run them top to bottom.
+# Until GET /categories exists (slice B5), copy a leaf category id from the database:
+#   docker exec fashion-catalog-db psql -U fashion -d fashion_catalog -c "select id, name from categories"
+
+@baseUrl = http://localhost:5080/api/v1
+@categoryId = 00000000-0000-0000-0000-000000000000
+
+### Create a product with two variants -> 201 + Location + ETag
+# @name create
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "  Áo thun cotton basic  ",
+  "categoryId": "{{categoryId}}",
+  "brand": "Saigon Thread",
+  "status": "Active",
+  "attributes": { "material": "cotton", "fit": "regular" },
+  "variants": [
+    { "sku": "sst-tee-wht-m", "size": "m", "color": "White", "price": 199000, "stock": 10 },
+    { "sku": "SST-TEE-WHT-L", "size": "L", "color": "White", "price": 199000, "stock": 5 }
+  ]
+}
+
+@productId = {{create.response.body.$.id}}
+
+### Get by id -> 200 + ETag
+# @name get
+GET {{baseUrl}}/products/{{productId}}
+
+@etag = {{get.response.headers.ETag}}
+
+### Get with If-None-Match = current ETag -> 304
+GET {{baseUrl}}/products/{{productId}}
+If-None-Match: {{etag}}
+
+### Update with the current ETag -> 200 + new ETag
+PUT {{baseUrl}}/products/{{productId}}
+Content-Type: application/json
+If-Match: {{etag}}
+
+{
+  "name": "Áo thun cotton basic",
+  "categoryId": "{{categoryId}}",
+  "status": "Active",
+  "description": "Updated description",
+  "attributes": { "material": "cotton" }
+}
+
+### Same update again with the OLD ETag -> 412 product.concurrency_conflict
+PUT {{baseUrl}}/products/{{productId}}
+Content-Type: application/json
+If-Match: {{etag}}
+
+{ "name": "Lost update", "categoryId": "{{categoryId}}", "status": "Draft" }
+
+### Update without If-Match -> 428 request.if_match_required
+PUT {{baseUrl}}/products/{{productId}}
+Content-Type: application/json
+
+{ "name": "No precondition", "categoryId": "{{categoryId}}", "status": "Draft" }
+
+### Invalid create (negative price, 3 decimals, bad SKU, duplicate size/colour) -> 400 with field errors
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "X",
+  "categoryId": "{{categoryId}}",
+  "variants": [
+    { "sku": "OK-SKU-1", "size": "M", "color": "Red", "price": -1, "stock": 1 },
+    { "sku": "bad sku!", "size": "M", "color": "red", "price": 10.123, "stock": 1 }
+  ]
+}
+
+### Unknown JSON property -> 400
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{ "name": "Unknown field", "categoryId": "{{categoryId}}", "variants": [], "colour": "red" }
+
+### Duplicate SKU (already used by the product above) -> 409 sku.duplicate, field variants[0].sku
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "Another tee",
+  "categoryId": "{{categoryId}}",
+  "variants": [ { "sku": "SST-TEE-WHT-M", "size": "M", "color": "Black", "price": 199000 } ]
+}
+
+### Same name as an existing product -> 409 product.name_duplicate, field name
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "Áo thun cotton basic",
+  "categoryId": "{{categoryId}}",
+  "variants": [ { "sku": "SST-TEE-NEW-M", "size": "M", "color": "Grey", "price": 199000 } ]
+}
+
+### Active without an active variant -> 422 product.no_active_variant
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{
+  "name": "Inactive only",
+  "categoryId": "{{categoryId}}",
+  "status": "Active",
+  "variants": [ { "sku": "INACTIVE-1", "size": "M", "color": "Grey", "price": 1000, "isActive": false } ]
+}
+
+### Delete (soft) -> 204
+DELETE {{baseUrl}}/products/{{productId}}
+
+### Deleted product -> 404 product.not_found
+GET {{baseUrl}}/products/{{productId}}

@@ -18,9 +18,9 @@ internal sealed class ProductVariantConfiguration : IEntityTypeConfiguration<Pro
         builder.HasKey(variant => variant.Id);
         builder.Property(variant => variant.Id).ValueGeneratedNever(); // Guid v7 is set in the domain
 
-        builder.Property(variant => variant.Sku).HasMaxLength(64).IsRequired();
-        builder.Property(variant => variant.Size).HasMaxLength(20).IsRequired();
-        builder.Property(variant => variant.Color).HasMaxLength(50).IsRequired();
+        builder.Property(variant => variant.Sku).HasMaxLength(ProductVariant.SkuMaxLength).IsRequired();
+        builder.Property(variant => variant.Size).HasMaxLength(ProductVariant.SizeMaxLength).IsRequired();
+        builder.Property(variant => variant.Color).HasMaxLength(ProductVariant.ColorMaxLength).IsRequired();
         builder.Property(variant => variant.Price).HasPrecision(18, 2);
         // No database default for IsActive: with a bool default of true, EF would treat an explicit
         // "false" as "not set" and the database would store true. The domain defaults it instead.

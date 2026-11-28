@@ -1,5 +1,6 @@
 using FashionCatalog.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace FashionCatalog.Application.Abstractions;
 
@@ -13,6 +14,9 @@ public interface IAppDbContext
     DbSet<Product> Products { get; }
     DbSet<ProductVariant> ProductVariants { get; }
     DbSet<ProductImage> ProductImages { get; }
+
+    /// <summary>Used to set the original concurrency token (If-Match version) before saving.</summary>
+    EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

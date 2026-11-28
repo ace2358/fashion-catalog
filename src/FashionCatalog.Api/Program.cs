@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using FashionCatalog.Api.Middleware;
 using FashionCatalog.Api.Options;
 using FashionCatalog.Application;
+using FashionCatalog.Application.Common.Errors;
 using FashionCatalog.Infrastructure;
 using FashionCatalog.Infrastructure.Persistence;
 using Serilog;
@@ -20,13 +22,25 @@ builder.Services.AddSerilog((services, logger) => logger
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options =>
+    {
+        // Keep "Async" in action names, so CreatedAtAction(nameof(GetByIdAsync)) finds the action.
+        options.SuppressAsyncSuffixInActionNames = false;
+        // A body that cannot be read already reports the JSON error; skip the extra
+        // "The request field is required." error MVC would add for the null parameter.
+        options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+    })
     .AddJsonOptions(options =>
     {
-        // camelCase is the ASP.NET Core default; enums as strings; unknown JSON properties -> 400.
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-        options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+        // Do not echo serializer messages (they contain .NET type names); the error key still
+        // holds the JSON path of the bad value, e.g. "$.colour".
+        options.AllowInputFormatterExceptionMessages = false;
+        ConfigureJson(options.JsonSerializerOptions);
     });
+
+// The built-in OpenAPI generator reads these (minimal-API) JSON options, not the MVC ones above.
+// Same settings in both places, so the OpenAPI document matches the real JSON (enums as strings).
+builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
 
 // Every error response (exceptions, model binding, bare 404/405) is a ProblemDetails with these fields.
 builder.Services.AddProblemDetails(options =>
@@ -36,6 +50,13 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Instance ??= context.HttpContext.Request.Path;
         context.ProblemDetails.Extensions.TryAdd("traceId",
             Activity.Current?.Id ?? context.HttpContext.TraceIdentifier);
+
+        // Model-binding errors (bad JSON, unknown property, missing field) come from [ApiController],
+        // not from our handler; give them the same code as FluentValidation errors.
+        if (context.ProblemDetails is HttpValidationProblemDetails)
+        {
+            context.ProblemDetails.Extensions.TryAdd("code", ErrorCodes.ValidationFailed);
+        }
     };
 });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -58,9 +79,12 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
 
 var app = builder.Build();
 
+// Request logging goes first (outermost), so it logs the FINAL status code written by the exception
+// handler (e.g. 412 at Information). Placed after UseExceptionHandler, it would see the exception
+// passing through and log every handled 4xx as a 500 error.
+app.UseSerilogRequestLogging();
 app.UseExceptionHandler();   // -> GlobalExceptionHandler
 app.UseStatusCodePages();    // empty 404/405 responses get a ProblemDetails body too
-app.UseSerilogRequestLogging();
 
 if (app.Environment.IsDevelopment())
 {
@@ -81,6 +105,19 @@ app.MapControllers();
 app.MapHealthChecks("/health");
 
 await app.RunAsync();
+
+static void ConfigureJson(JsonSerializerOptions options)
+{
+    // camelCase is the ASP.NET Core default; enums as strings; unknown JSON properties -> 400.
+    options.Converters.Add(new JsonStringEnumConverter());
+    options.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+    // Numbers must be JSON numbers ("price": 199000, not "199000").
+    options.NumberHandling = JsonNumberHandling.Strict;
+    // The serializer enforces C# nullability: a missing required property or a null for a
+    // non-nullable one is a 400 before any of our code runs.
+    options.RespectNullableAnnotations = true;
+    options.RespectRequiredConstructorParameters = true;
+}
 
 // Lets WebApplicationFactory<Program> in the test project reach this class.
 public partial class Program;

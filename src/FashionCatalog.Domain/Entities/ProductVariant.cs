@@ -3,6 +3,12 @@ namespace FashionCatalog.Domain.Entities;
 /// <summary>A sellable size/colour combination of a product. Stock lives here in v1.</summary>
 public sealed class ProductVariant
 {
+    // Shared by the EF configuration and the request validators.
+    public const int SkuMinLength = 3;
+    public const int SkuMaxLength = 64;
+    public const int SizeMaxLength = 20;
+    public const int ColorMaxLength = 50;
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
 
     public Guid ProductId { get; set; }
