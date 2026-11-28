@@ -51,6 +51,16 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   `variants[i].sku`); unique-index violations mapped in `AppDbContext.SaveChangesAsync` by index name
   (`product.name_duplicate` / `sku.duplicate` / `variant.duplicate`), so races also give 409
 - `FashionCatalog.Api.http` with the happy path and every error case
+- `GET /api/v1/products` (list) → `PagedResponse<ProductListItemDto> { items, page, pageSize, totalCount, totalPages }`:
+  - filters: `q` (case-insensitive name search via `ILIKE`, `%`/`_`/`\` escaped, served by the trigram index),
+    `categoryId` (the category or its children), `status`, and variant filters `minPrice`/`maxPrice`/`size`/`color`
+    that must all match the SAME variant (one `EXISTS` subquery; size/colour case-insensitive)
+  - sort: `name`, `-name`, `price`, `-price` (cheapest variant), `createdAt`, `-createdAt` (default); `id` tie-breaker
+    for stable paging
+  - paging: `page` ≥ 1, `pageSize` 1–100 (default 20); invalid sort/page/pageSize/price range → 400 with field errors
+  - list items: min/max price, total stock, variant count, first image as thumbnail — all computed in SQL
+    (`AsNoTracking` + projection, `COUNT(*)` + one page query; the page query is skipped when the page is empty)
+  - `ILIKE` lives in `AppDbContext.ProductsWithNameContaining` (Npgsql-specific, kept out of Application)
 
 ## Simplified on purpose (v1)
 
@@ -65,6 +75,11 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - Product attributes stored as `JsonDocument`/jsonb without a schema (typed attribute definitions are future work)
 - Changing a product's name regenerates its slug (no slug history / redirects)
 - POST/PUT re-read the product after saving (one extra query) so the response is exactly what GET returns
+- Lists are not cached; offset paging (`COUNT(*)` on every request)
+- Name search is case-insensitive but not accent-insensitive ("vay" does not find "váy"; `unaccent` is the fix)
+- Category filter covers two levels (category + direct children), matching the seeded tree
+- Variant subqueries in the list repeat a join to `products` for the soft-delete filter (cheap PK lookups,
+  kept so a deleted product's variants can never leak)
 - Missing-property errors from the JSON serializer are reported under `$` without the field name
   (the generic message hides .NET type names)
 
@@ -83,3 +98,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B1 Domain + DB | Done | Migration applied and seed ran on startup (6/12/33 rows); second start logs "Seed skipped". Verified in psql: all indexes and CHECKs present, xmin changes on UPDATE, CHECK rejects stock -1, inactive variant stored as false. Design-time decision: SKUs never reused (CLAUDE.md updated). |
 | B1 review fixes | Done | Post-merge review with the new project skills. ef-migration checklist passed (snake_case, CHECKs, partial/GIN/trigram indexes, no real xmin column, no pending model changes). Fixed: inline error codes → `ErrorCodes` constants (generic codes renamed to "area.reason"); `DatabaseSeeder.SeedAsync` split (data moved to `CreateProducts`), re-verified on a throwaway DB (6/12/33). |
 | B2 Product CRUD | Done | 22 curl scenarios pass (200/201/204/304/400/404/409/412/422/428), incl. reuse of a deleted product's slug (201) and of its SKU (409). Race: 5 parallel PUTs with one ETag → 1×200, 4×412. Log clean (0 WRN/ERR). Fixed on the way: request logging logged handled 4xx as 500 (pipeline order); OpenAPI showed enums as integers (MVC vs HTTP JSON options); EF logged expected unique violations at Error. Deferred by plan: integration tests (B6), cache invalidation (B5, no cache yet), `ProductListItemDto` (B3). |
+| B3 Product list | Done | 22 list scenarios pass (filters, sorts, paging, past-the-end page, 6×400). Verified escaping: "50%" matches only the literal, "50_" matches nothing. EXPLAIN shows `ix_products_name_trgm` serving `ILIKE` (on 12 rows the planner may prefer the partial slug index). OpenAPI lists camelCase query params and `PagedResponseOfProductListItemDto`. Fixed on the way: two-argument `EF.Functions.ILike` generates `ESCAPE ''` (escaping off) → pass `\` explicitly. Tests deferred to B6. |

@@ -5,6 +5,18 @@
 @baseUrl = http://localhost:5080/api/v1
 @categoryId = 00000000-0000-0000-0000-000000000000
 
+### List: default (newest first, 20 per page) -> 200 { items, page, pageSize, totalCount, totalPages }
+GET {{baseUrl}}/products
+
+### List: search + category (a parent category includes its children) + status + sort
+GET {{baseUrl}}/products?q=sơ mi&categoryId={{categoryId}}&status=Active&sort=price&pageSize=10
+
+### List: variant filters must match the SAME variant (size M, White, 400k-600k VND)
+GET {{baseUrl}}/products?size=m&color=white&minPrice=400000&maxPrice=600000
+
+### List: invalid sort and page size -> 400 with errors.sort and errors.pageSize
+GET {{baseUrl}}/products?sort=popularity&pageSize=101
+
 ### Create a product with two variants -> 201 + Location + ETag
 # @name create
 POST {{baseUrl}}/products

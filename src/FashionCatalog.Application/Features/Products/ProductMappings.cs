@@ -34,6 +34,23 @@ internal static class ProductMappings
             .Select(image => new ProductImageDto(image.Id, image.Url, image.SortOrder, image.AltText))
             .ToList());
 
+    /// <summary>List row: the aggregates (MIN/MAX/SUM/COUNT, first image) are computed by PostgreSQL.</summary>
+    public static readonly Expression<Func<Product, ProductListItemDto>> ToListItemDto = product => new ProductListItemDto(
+        product.Id,
+        product.Name,
+        product.Slug,
+        product.Brand,
+        product.CategoryId,
+        product.Category.Name,
+        product.Status,
+        product.Variants.Min(variant => (decimal?)variant.Price),
+        product.Variants.Max(variant => (decimal?)variant.Price),
+        product.Variants.Sum(variant => variant.Stock),
+        product.Variants.Count(),
+        product.Images.OrderBy(image => image.SortOrder).Select(image => image.Url).FirstOrDefault(),
+        product.CreatedAt,
+        product.UpdatedAt);
+
     public static JsonDocument AttributesToDocument(Dictionary<string, JsonElement>? attributes) =>
         JsonSerializer.SerializeToDocument(attributes ?? []);
 
