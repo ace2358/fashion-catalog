@@ -9,11 +9,13 @@ type VariantRowProps = {
   index: number
   canRemove: boolean
   onRemove: () => void
+  onAdjustStock?: (variantId: string) => void
 }
 
-export function VariantRow({ control, index, canRemove, onRemove }: VariantRowProps) {
+export function VariantRow({ control, index, canRemove, onRemove, onAdjustStock }: VariantRowProps) {
   // A saved variant keeps its SKU, changes stock through stock adjustments, and is deactivated, not removed.
-  const isSaved = useWatch({ control, name: `variants.${index}.variantId` }) !== null
+  const variantId = useWatch({ control, name: `variants.${index}.variantId` })
+  const isSaved = variantId !== null
 
   function textField(name: 'sku' | 'size' | 'color' | 'price' | 'stock', label: string, isReadOnly = false) {
     return (
@@ -71,6 +73,17 @@ export function VariantRow({ control, index, canRemove, onRemove }: VariantRowPr
             </FormItem>
           )}
         />
+        {variantId !== null && onAdjustStock && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onAdjustStock(variantId)}
+            aria-label={`Adjust stock of variant ${index + 1}`}
+          >
+            Adjust stock
+          </Button>
+        )}
         {!isSaved && (
           <Button
             type="button"

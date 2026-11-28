@@ -6,7 +6,8 @@ Q5: front-end).
 
 - **Backend:** done. Products with size/colour variants, stock, images, categories; search, filters, paging;
   optimistic concurrency with ETags; atomic stock adjustments; caching; 25 automated tests.
-- **Front-end (`web/`):** in progress (slices F0–F3 in [docs/plan.md](docs/plan.md)).
+- **Front-end (`web/`):** done. Product list with URL filters, create/edit form with variants, conflict handling
+  (412), stock adjustments, image upload, delete; 3 component tests.
 
 Status per slice, simplifications and open points: [PROGRESS.md](PROGRESS.md).
 
@@ -19,7 +20,7 @@ Status per slice, simplifications and open points: [PROGRESS.md](PROGRESS.md).
 
 ## Run locally
 
-Prerequisites: .NET 10 SDK, Docker Desktop; for the front-end Node 22 LTS (22.22 or newer).
+Prerequisites: .NET 10 SDK, Docker Desktop; for the front-end Node 22 LTS (22.22.2 or newer).
 
 ```powershell
 # 1. Database (PostgreSQL 17 on localhost:5433)
@@ -42,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Front-end scripts: `npm run build`, `npm run lint`, and `npm run gen:api`, which regenerates
+Front-end scripts: `npm test -- --run`, `npm run build`, `npm run lint`, and `npm run gen:api`, which regenerates
 [web/src/types/api.d.ts](web/src/types/api.d.ts) from the running API (run it after every API change).
 
 - Swagger UI: http://localhost:5080/swagger · OpenAPI: http://localhost:5080/openapi/v1.json
@@ -61,6 +62,9 @@ dotnet ef migrations add <Name> --project src/FashionCatalog.Infrastructure `
 
 ```powershell
 dotnet test   # Docker Desktop must be running
+
+cd web
+npm test -- --run   # front-end; no API or Docker needed
 ```
 
 Integration tests start a throwaway PostgreSQL 17 container (Testcontainers) and call the real API in memory
@@ -148,7 +152,8 @@ HybridCache · built-in OpenAPI + Swagger UI · Serilog · xUnit, FluentAssertio
 
 **Front-end stack** (exact versions in `web/package-lock.json`): Node 22 · React 19.3 · TypeScript 5.9 (strict) · Vite 8.4 ·
 React Router 8.5 · TanStack Query 5.108 · Axios 1.21 · React Hook Form 7.92 + Zod 4.6 · Tailwind CSS 4.3 +
-shadcn/ui (Radix) · Sonner 2.0 · openapi-typescript 7.13.
+shadcn/ui (Radix) · Sonner 2.0 · react-dropzone 20.2 · openapi-typescript 7.13 · Vitest 5.1, React Testing Library 16.3,
+MSW 3.0.
 
 ## Database
 

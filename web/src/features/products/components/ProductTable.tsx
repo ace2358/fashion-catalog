@@ -1,4 +1,4 @@
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,9 +16,10 @@ type ProductTableProps = {
   products: ProductListItem[] | undefined
   /** True while the rows belong to the previous filters or page. */
   isStale: boolean
+  onDelete: (product: ProductListItem) => void
 }
 
-export function ProductTable({ products, isStale }: ProductTableProps) {
+export function ProductTable({ products, isStale, onDelete }: ProductTableProps) {
   return (
     <div className={cn('rounded-lg border transition-opacity', isStale && 'opacity-50')} aria-busy={isStale || !products}>
       <Table>
@@ -32,14 +33,14 @@ export function ProductTable({ products, isStale }: ProductTableProps) {
             <TableHead className="text-right">Price</TableHead>
             <TableHead className="text-right">Stock</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead className="w-12">
+            <TableHead className="w-20">
               <span className="sr-only">Actions</span>
             </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {products
-            ? products.map((product) => <ProductRow key={product.id} product={product} />)
+            ? products.map((product) => <ProductRow key={product.id} product={product} onDelete={() => onDelete(product)} />)
             : Array.from({ length: SKELETON_ROWS }, (_, index) => <SkeletonRow key={index} />)}
         </TableBody>
       </Table>
@@ -47,7 +48,7 @@ export function ProductTable({ products, isStale }: ProductTableProps) {
   )
 }
 
-function ProductRow({ product }: { product: ProductListItem }) {
+function ProductRow({ product, onDelete }: { product: ProductListItem; onDelete: () => void }) {
   return (
     <TableRow>
       <TableCell>
@@ -70,6 +71,9 @@ function ProductRow({ product }: { product: ProductListItem }) {
           <Link to={`/products/${product.id}`} aria-label={`Edit ${product.name}`}>
             <Pencil aria-hidden="true" />
           </Link>
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label={`Delete ${product.name}`} onClick={onDelete}>
+          <Trash2 aria-hidden="true" />
         </Button>
       </TableCell>
     </TableRow>

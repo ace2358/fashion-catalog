@@ -18,10 +18,12 @@ type ProductFormProps = {
   categories: Category[]
   maxVariants?: number
   onSave: (values: ProductFormValues) => Promise<void>
+  /** Edit only: opens the stock dialog of a saved variant. */
+  onAdjustStock?: (variantId: string) => void
 }
 
 /** The fields shared by create and edit; what Save does is up to the parent. */
-export function ProductForm({ title, form, categories, maxVariants, onSave }: ProductFormProps) {
+export function ProductForm({ title, form, categories, maxVariants, onSave, onAdjustStock }: ProductFormProps) {
   const { errors, isDirty, isSubmitting } = form.formState
 
   function handleSubmit(event: SyntheticEvent) {
@@ -92,7 +94,7 @@ export function ProductForm({ title, form, categories, maxVariants, onSave }: Pr
             />
           </div>
 
-          <VariantFields control={form.control} maxVariants={maxVariants} />
+          <VariantFields control={form.control} maxVariants={maxVariants} onAdjustStock={onAdjustStock} />
 
           {errors.root?.server && (
             <p role="alert" className="text-sm text-destructive">

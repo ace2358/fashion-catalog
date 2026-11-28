@@ -1,14 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { useAddVariant, useUpdateProduct, useUpdateVariant } from '@/features/products/api/hooks'
 import type { Category, ProductWithETag, Variant } from '@/features/products/api/productsApi'
+import { productKeys } from '@/features/products/api/queryKeys'
 import { ConcurrencyConflictDialog } from '@/features/products/components/ConcurrencyConflictDialog'
 import { ProductForm } from '@/features/products/components/ProductForm'
+import { StockDialog } from '@/features/products/components/StockDialog'
 import { toFormInput } from '@/features/products/lib/formMapping'
 import { planSaveSteps, type SaveStep } from '@/features/products/lib/saveSteps'
 import { showServerError } from '@/features/products/lib/serverErrors'
+import { applyStockChange } from '@/features/products/lib/stockChange'
 import { editProductSchema, type ProductFormInput, type ProductFormValues } from '@/features/products/schemas/product.schema'
 import { ApiError } from '@/lib/problemDetails'
 
@@ -24,6 +28,9 @@ export function EditProductForm({ loaded, categories, onReload }: EditProductFor
   // Deliberately not updated by background refetches: a newer version here would defeat the conflict check.
   const [saved, setSaved] = useState(loaded)
   const [hasConflict, setHasConflict] = useState(false)
+  const [stockVariantId, setStockVariantId] = useState<string | null>(null)
+  const stockVariant = saved.product.variants.find((variant) => variant.id === stockVariantId)
+  const queryClient = useQueryClient()
   const updateProduct = useUpdateProduct(loaded.product.id)
   const addVariant = useAddVariant(loaded.product.id)
   const updateVariant = useUpdateVariant(loaded.product.id)
@@ -83,9 +90,33 @@ export function EditProductForm({ loaded, categories, onReload }: EditProductFor
     }
   }
 
+  function handleStockAdjusted(variantId: string, stock: number) {
+    const latest = queryClient.getQueryData<ProductWithETag>(productKeys.detail(saved.product.id))
+    setSaved({ ...saved, product: applyStockChange(saved.product, latest?.product, variantId, stock) })
+
+    // Also the new default value, so the read-only stock field does not count as an unsaved change.
+    const row = form.getValues('variants').findIndex((variant) => variant.variantId === variantId)
+    form.resetField(`variants.${row}.stock`, { defaultValue: String(stock) })
+    setStockVariantId(null)
+  }
+
   return (
     <>
-      <ProductForm title={`Edit ${saved.product.name}`} form={form} categories={categories} onSave={handleSave} />
+      <ProductForm
+        title={`Edit ${saved.product.name}`}
+        form={form}
+        categories={categories}
+        onSave={handleSave}
+        onAdjustStock={setStockVariantId}
+      />
+      {stockVariant && (
+        <StockDialog
+          productId={saved.product.id}
+          variant={stockVariant}
+          onClose={() => setStockVariantId(null)}
+          onAdjusted={(stock) => handleStockAdjusted(stockVariant.id, stock)}
+        />
+      )}
       <ConcurrencyConflictDialog open={hasConflict} onKeepEditing={() => setHasConflict(false)} onReload={onReload} />
     </>
   )

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useCategories, useProducts } from '@/features/products/api/hooks'
+import type { ProductListItem } from '@/features/products/api/productsApi'
+import { DeleteProductDialog } from '@/features/products/components/DeleteProductDialog'
 import { MessagePanel } from '@/features/products/components/MessagePanel'
 import { ProductFilters } from '@/features/products/components/ProductFilters'
 import { ProductListError } from '@/features/products/components/ProductListError'
@@ -15,6 +17,7 @@ export default function ProductListPage() {
   const categories = useCategories()
   // Used as a key: clearing re-creates the inputs, which also drops text that is still being debounced.
   const [clearCount, setClearCount] = useState(0)
+  const [productToDelete, setProductToDelete] = useState<ProductListItem | null>(null)
 
   function handleClearFilters() {
     clearFilters()
@@ -40,6 +43,13 @@ export default function ProductListPage() {
         categoriesUnavailable={categories.isError}
       />
       {renderList()}
+      {productToDelete && (
+        <DeleteProductDialog
+          product={productToDelete}
+          onCancel={() => setProductToDelete(null)}
+          onDeleted={() => setProductToDelete(null)}
+        />
+      )}
     </div>
   )
 
@@ -54,7 +64,7 @@ export default function ProductListPage() {
       )
     }
     if (!products.data) {
-      return <ProductTable products={undefined} isStale={false} />
+      return <ProductTable products={undefined} isStale={false} onDelete={setProductToDelete} />
     }
 
     const { items, page, totalCount, totalPages = 0 } = products.data
@@ -85,7 +95,7 @@ export default function ProductListPage() {
         <p role="status" className="text-sm text-muted-foreground">
           {totalCount} {totalCount === 1 ? 'product' : 'products'}
         </p>
-        <ProductTable products={items} isStale={isStale} />
+        <ProductTable products={items} isStale={isStale} onDelete={setProductToDelete} />
         <ProductPagination
           page={page}
           totalPages={totalPages}

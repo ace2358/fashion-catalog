@@ -7,9 +7,10 @@ import type { ProductFormInput, ProductFormValues } from '@/features/products/sc
 type VariantFieldsProps = {
   control: Control<ProductFormInput, unknown, ProductFormValues>
   maxVariants?: number
+  onAdjustStock?: (variantId: string) => void
 }
 
-export function VariantFields({ control, maxVariants = Infinity }: VariantFieldsProps) {
+export function VariantFields({ control, maxVariants = Infinity, onAdjustStock }: VariantFieldsProps) {
   const { fields, append, remove } = useFieldArray({ control, name: 'variants' })
   const { errors } = useFormState({ control, name: 'variants' })
   // Errors about the list as a whole, e.g. "at least one variant".
@@ -22,7 +23,14 @@ export function VariantFields({ control, maxVariants = Infinity }: VariantFields
       </h2>
       {/* field.id is a key made by useFieldArray; it keeps a row's state with the row when another is removed. */}
       {fields.map((field, index) => (
-        <VariantRow key={field.id} control={control} index={index} canRemove={fields.length > 1} onRemove={() => remove(index)} />
+        <VariantRow
+          key={field.id}
+          control={control}
+          index={index}
+          canRemove={fields.length > 1}
+          onRemove={() => remove(index)}
+          onAdjustStock={onAdjustStock}
+        />
       ))}
       {listError && (
         <p role="alert" className="text-sm text-destructive">

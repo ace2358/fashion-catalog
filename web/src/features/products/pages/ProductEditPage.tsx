@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCategories, useProduct } from '@/features/products/api/hooks'
 import type { Category } from '@/features/products/api/productsApi'
 import { CreateProductForm } from '@/features/products/components/CreateProductForm'
+import { DeleteProductDialog } from '@/features/products/components/DeleteProductDialog'
 import { EditProductForm } from '@/features/products/components/EditProductForm'
 import { MessagePanel } from '@/features/products/components/MessagePanel'
+import { ProductImages } from '@/features/products/components/ProductImages'
 import { ApiError } from '@/lib/problemDetails'
 
 /** /products/new (create) and /products/:id (edit). */
@@ -39,6 +42,8 @@ function EditProduct({ id, categories }: { id: string; categories: Category[] })
   const product = useProduct(id)
   // Used as a key: a new number re-creates the form from the reloaded product.
   const [reloadCount, setReloadCount] = useState(0)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [isDeleted, setIsDeleted] = useState(false)
 
   async function handleReload() {
     const result = await product.refetch()
@@ -49,8 +54,28 @@ function EditProduct({ id, categories }: { id: string; categories: Category[] })
     }
   }
 
+  // Replacing the form also removes its unsaved-changes prompt: a deleted product has nothing left to save.
+  if (isDeleted) {
+    return <Navigate to="/products" replace />
+  }
   if (product.data) {
-    return <EditProductForm key={reloadCount} loaded={product.data} categories={categories} onReload={handleReload} />
+    const { product: loaded } = product.data
+    return (
+      <div className="space-y-8">
+        <EditProductForm key={reloadCount} loaded={product.data} categories={categories} onReload={handleReload} />
+        <ProductImages product={loaded} />
+        <Button variant="destructive" onClick={() => setIsDeleting(true)}>
+          Delete product
+        </Button>
+        {isDeleting && (
+          <DeleteProductDialog
+            product={loaded}
+            onCancel={() => setIsDeleting(false)}
+            onDeleted={() => setIsDeleted(true)}
+          />
+        )}
+      </div>
+    )
   }
   if (product.isError) {
     return product.error instanceof ApiError && product.error.status === 404 ? (
