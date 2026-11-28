@@ -112,6 +112,13 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   - Unit: `CreateProductRequestValidator` (name, empty variants, price sign/decimals, SKU format, duplicate
     SKU and size/colour in a request), `Product.CanHaveStatus` / `HasVariantWith`, `SlugGenerator` (Vietnamese)
 
+- Postman (`postman/`): collection with 6 folders / 22 requests (Categories, Products, Variants, Stock, Images,
+  Edge cases), test scripts that check status + ProblemDetails `code` and store ids/ETags in the environment;
+  Edge cases shows 400, 404, 409, 412, 422 (×2), 428; local environment file; `sample.png` for the upload
+- README: overview, how to run (Docker, user-secrets, migrations, tests, Postman/Newman), API and error tables,
+  architecture, database, design decisions (PostgreSQL, concurrency, atomic stock, caching, validation,
+  uploads), environment variables, limitations and future improvements
+
 ## Simplified on purpose (v1)
 
 - Stock stored on `product_variants` (no separate inventory table or stock ledger)
@@ -166,3 +173,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B4 Variants + stock | Done | 24 scenarios pass (201/200/400/404/409/412/422/428). Stock race: 100 parallel −1 on stock 10 → exactly 10×200, 90×422, final 0 (counted with one result file per request). Log clean. Design change (agreed): GET /products/{id} no longer answers 304 — its ETag is the product row version, which variant/stock changes do not touch, so a 304 could serve stale stock; now `Cache-Control: no-cache`, ETag kept for If-Match (CLAUDE.md, plan.md updated). Stock SQL extends the CLAUDE.md statement with a soft-delete EXISTS (raw SQL bypasses query filters). POST variant reuses `CreateVariantRequest`. Tests deferred to B6, cache invalidation to B5. |
 | B5 Cache + images + categories | Done | 24 scenarios pass. Cache verified by counting SQL commands per GET (repeat GET = 0; fresh data after stock, variant, product, image writes; 404 never cached). Upload accepts real PNG/JPEG/WebP bytes, rejects a renamed .exe and HTML (magic bytes), empty/missing/oversized files (400), 7 MB body (413), 11th image (422); delete removes row and file. Fixed on the way: a too-large multipart body was turned into a 400 with an internal message by MVC model binding → `ReadFormBeforeBinding` resource filter; `RequestFormLimits` dropped so one limit applies. Tests deferred to B6. |
 | B6 Tests | Done | 25/25 pass, 4 runs in a row (~25 s each, mostly container start-up). Assertions check status AND ProblemDetails `code`/`errors`/`field`. Infrastructure: `ApiFactory` (container + factory in one class, migrations + one test category on start), `TestData` builders, `HttpExtensions` (API JSON options, If-Match helper, ProblemDetails readers). Testcontainers 4.17: image passed to the `PostgreSqlBuilder` constructor (parameterless one is obsolete). README: how to run tests. |
+| B7 Postman + README | Done | Collection generated from a script (valid JSON, 23 scripts pass `node --check`). Newman itself was not run here (downloading it was not permitted in this session); instead every request was sent in order against the running API with variables substituted: 22/22 got the expected status and `code`. README rewritten for reviewers; front-end documented as in progress. |

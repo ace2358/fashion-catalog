@@ -1,0 +1,964 @@
+{
+  "info": {
+    "name": "FashionCatalog API",
+    "description": "Product management API (.NET 10, PostgreSQL 17). Run the folders in order (Categories first: it sets categoryId). Test scripts save ids and ETags into the environment. Errors are RFC 9457 ProblemDetails with a stable `code`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Categories",
+      "item": [
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const categories = pm.response.json();",
+                  "pm.test(\"Returns a flat list with parentId\", () => pm.expect(categories.length).to.be.above(0));",
+                  "// Use the first child category (e.g. Men > Shirts) for the requests below.",
+                  "const leaf = categories.find(c => c.parentId) || categories[0];",
+                  "pm.environment.set(\"categoryId\", leaf.id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "List products (default: newest first, 20 per page)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test(\"Paged envelope\", () => pm.expect(page).to.include.keys(\"items\", \"page\", \"pageSize\", \"totalCount\", \"totalPages\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List products (search, variant filters, sort)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?q=shirt&size=M&minPrice=100000&maxPrice=900000&sort=price&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "shirt"
+                },
+                {
+                  "key": "size",
+                  "value": "M"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "100000"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "900000"
+                },
+                {
+                  "key": "sort",
+                  "value": "price"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Variant filters (size, color, minPrice, maxPrice) must all match the SAME variant."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create product (with 2 variants)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Tee {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"brand\": \"Saigon Thread\",\n  \"description\": \"Created by the Postman collection\",\n  \"status\": \"Active\",\n  \"attributes\": {\n    \"material\": \"cotton\",\n    \"fit\": \"regular\"\n  },\n  \"variants\": [\n    {\n      \"sku\": \"PM-{{runId}}-M\",\n      \"size\": \"M\",\n      \"color\": \"White\",\n      \"price\": 199000,\n      \"stock\": 20\n    },\n    {\n      \"sku\": \"PM-{{runId}}-L\",\n      \"size\": \"L\",\n      \"color\": \"White\",\n      \"price\": 209000,\n      \"stock\": 5\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Unique SKUs per run, so the collection can be run many times.",
+                  "pm.environment.set(\"runId\", Date.now().toString().slice(-8));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const product = pm.response.json();",
+                  "pm.test(\"Location header\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(product.id));",
+                  "pm.test(\"ETag header\", () => pm.expect(pm.response.headers.get(\"ETag\")).to.eql(`\"${product.version}\"`));",
+                  "pm.environment.set(\"productId\", product.id);",
+                  "pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\"));",
+                  "const m = product.variants.find(v => v.size === \"M\");",
+                  "pm.environment.set(\"variantId\", m.id);",
+                  "pm.environment.set(\"sku\", m.sku);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get product",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Has variants\", () => pm.expect(pm.response.json().variants.length).to.eql(2));",
+                  "pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update product (If-Match = ETag)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etag}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Tee {{runId}} (updated)\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"status\": \"Active\",\n  \"description\": \"Updated\",\n  \"attributes\": {\n    \"material\": \"cotton\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "// Keep the old ETag to show the 412 in \"Edge cases\".",
+                  "pm.environment.set(\"staleEtag\", pm.environment.get(\"etag\"));",
+                  "const newEtag = pm.response.headers.get(\"ETag\");",
+                  "pm.test(\"New ETag\", () => pm.expect(newEtag).to.not.eql(pm.environment.get(\"staleEtag\")));",
+                  "pm.environment.set(\"etag\", newEtag);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Variants",
+      "item": [
+        {
+          "name": "Add variant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}/variants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}",
+                "variants"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"PM-{{runId}}-BLK-M\",\n  \"size\": \"M\",\n  \"color\": \"Black\",\n  \"price\": 219000,\n  \"stock\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const variant = pm.response.json();",
+                  "pm.environment.set(\"variant2Id\", variant.id);",
+                  "pm.environment.set(\"variant2Etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update variant (If-Match = variant version)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{variant2Etag}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}/variants/{{variant2Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}",
+                "variants",
+                "{{variant2Id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"size\": \"M\",\n  \"color\": \"Black\",\n  \"price\": 229000,\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Price updated\", () => pm.expect(pm.response.json().price).to.eql(229000));",
+                  "pm.environment.set(\"variant2Etag\", pm.response.headers.get(\"ETag\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Stock",
+      "description": "Atomic: one SQL UPDATE ... WHERE stock + delta >= 0 RETURNING stock.",
+      "item": [
+        {
+          "name": "Stock in (+10)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/variants/{{variantId}}/stock-adjustments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "variants",
+                "{{variantId}}",
+                "stock-adjustments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 10,\n  \"reason\": \"Received from supplier\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Stock is 30\", () => pm.expect(pm.response.json().stock).to.eql(30));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock out (-2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/variants/{{variantId}}/stock-adjustments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "variants",
+                "{{variantId}}",
+                "stock-adjustments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -2,\n  \"reason\": \"Order #1001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Stock is 28\", () => pm.expect(pm.response.json().stock).to.eql(28));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Images",
+      "description": "Uses postman/sample.png. In the Postman app, select the file if it is not found (Settings > General > Working directory = the postman folder).",
+      "item": [
+        {
+          "name": "Upload image (multipart)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}",
+                "images"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.png"
+                },
+                {
+                  "key": "altText",
+                  "type": "text",
+                  "value": "Front view"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const image = pm.response.json();",
+                  "pm.test(\"URL under /uploads\", () => pm.expect(image.url).to.match(/^\\/uploads\\/.+\\.png$/));",
+                  "pm.environment.set(\"imageId\", image.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete image",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}/images/{{imageId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}",
+                "images",
+                "{{imageId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Edge cases",
+      "description": "Each request shows one error status with its ProblemDetails code.",
+      "item": [
+        {
+          "name": "400 - invalid product (negative price, duplicate size/colour)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Invalid {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"variants\": [\n    {\n      \"sku\": \"BAD-{{runId}}-1\",\n      \"size\": \"M\",\n      \"color\": \"Red\",\n      \"price\": -1\n    },\n    {\n      \"sku\": \"BAD-{{runId}}-2\",\n      \"size\": \"M\",\n      \"color\": \"red\",\n      \"price\": 10.123\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is validation.failed\", () => pm.expect(problem.code).to.eql(\"validation.failed\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));",
+                  "pm.test(\"Field errors\", () => pm.expect(problem.errors).to.include.keys(\"variants[0].price\", \"variants[1].color\", \"variants[1].price\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - unknown sort and pageSize over 100",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products?sort=popularity&pageSize=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "popularity"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "101"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is validation.failed\", () => pm.expect(problem.code).to.eql(\"validation.failed\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));",
+                  "pm.test(\"Field errors\", () => pm.expect(problem.errors).to.include.keys(\"sort\", \"pageSize\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - unknown product",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/00000000-0000-0000-0000-000000000001",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "00000000-0000-0000-0000-000000000001"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is product.not_found\", () => pm.expect(problem.code).to.eql(\"product.not_found\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "409 - duplicate SKU",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicate SKU {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"variants\": [\n    {\n      \"sku\": \"{{sku}}\",\n      \"size\": \"S\",\n      \"color\": \"Blue\",\n      \"price\": 1000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is sku.duplicate\", () => pm.expect(problem.code).to.eql(\"sku.duplicate\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));",
+                  "pm.test(\"Field\", () => pm.expect(problem.field).to.eql(\"variants[0].sku\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "412 - stale ETag (lost update prevented)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{staleEtag}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Lost update\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"status\": \"Draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 412\", () => pm.response.to.have.status(412));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is product.concurrency_conflict\", () => pm.expect(problem.code).to.eql(\"product.concurrency_conflict\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - not enough stock (with currentStock)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/variants/{{variantId}}/stock-adjustments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "variants",
+                "{{variantId}}",
+                "stock-adjustments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -10000,\n  \"reason\": \"Too big order\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is stock.insufficient\", () => pm.expect(problem.code).to.eql(\"stock.insufficient\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));",
+                  "pm.test(\"currentStock\", () => pm.expect(problem.currentStock).to.eql(28));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - Active product without an active variant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Inactive only {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"status\": \"Active\",\n  \"variants\": [\n    {\n      \"sku\": \"INACT-{{runId}}\",\n      \"size\": \"M\",\n      \"color\": \"Grey\",\n      \"price\": 1000,\n      \"isActive\": false\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is product.no_active_variant\", () => pm.expect(problem.code).to.eql(\"product.no_active_variant\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "428 - update without If-Match",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"No precondition\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"status\": \"Draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 428\", () => pm.response.to.have.status(428));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is request.if_match_required\", () => pm.expect(problem.code).to.eql(\"request.if_match_required\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "204 - delete product (soft)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - deleted product",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "products",
+                "{{productId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "const problem = pm.response.json();",
+                  "pm.test(\"ProblemDetails code is product.not_found\", () => pm.expect(problem.code).to.eql(\"product.not_found\"));",
+                  "pm.test(\"Has traceId\", () => pm.expect(problem.traceId).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
