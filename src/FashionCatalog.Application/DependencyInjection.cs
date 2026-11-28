@@ -1,3 +1,4 @@
+using FashionCatalog.Application.Features.Products;
 using FluentValidation;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,9 @@ public static class DependencyInjection
                 LocalCacheExpiration = TimeSpan.FromMinutes(10),
             };
         });
+
+        // Feature services: concrete classes, no interfaces (only one implementation, nothing to swap).
+        services.AddScoped<ProductService>();
 
         return services;
     }

@@ -6,6 +6,13 @@ namespace FashionCatalog.Domain.Entities;
 
 public sealed class Product : IAuditableEntity
 {
+    // Shared by the EF configuration and the request validators, so the limits cannot drift apart.
+    public const int NameMinLength = 2;
+    public const int NameMaxLength = 200;
+    public const int SlugMaxLength = 220;
+    public const int DescriptionMaxLength = 4000;
+    public const int BrandMaxLength = 100;
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public required string Name { get; set; }
     public required string Slug { get; set; }
@@ -35,6 +42,8 @@ public sealed class Product : IAuditableEntity
     public List<ProductVariant> Variants { get; } = [];
     public List<ProductImage> Images { get; } = [];
 
-    /// <summary>Business rule: a product can only be Active if at least one variant is active.</summary>
     public bool HasActiveVariant() => Variants.Any(variant => variant.IsActive);
+
+    /// <summary>Business rule: a product can only be Active if at least one of its variants is active.</summary>
+    public bool CanHaveStatus(ProductStatus status) => status != ProductStatus.Active || HasActiveVariant();
 }

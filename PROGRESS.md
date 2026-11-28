@@ -29,7 +29,28 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - Api: `GlobalExceptionHandler` → ProblemDetails (400/404/409/412/422/428/500, plus 23505/23514/concurrency
   backstops), `traceId` + `instance` on every problem, JSON options (enums as strings, unknown properties rejected),
   OpenAPI + Swagger UI (Development), CORS from config (exposes `ETag`, `Location`), `/health` with DB check,
-  static files, Serilog console + request logging
+  static files, Serilog console + request logging (outermost, so handled 4xx are logged with their real status)
+- Products API (`/api/v1/products`), `ProductsController` + `ProductService`:
+  - `GET /{id}`: product + variants + images (one projected, untracked query); `ETag` = xmin; `If-None-Match` → 304
+  - `POST`: product with 1–50 variants in one `SaveChanges` → 201 + `Location` + `ETag`
+  - `PUT /{id}`: product fields only; `If-Match` required (missing → 428 `request.if_match_required`,
+    stale/invalid/`*` → 412 `product.concurrency_conflict`); EF sends `UPDATE ... WHERE id = @id AND xmin = @version`;
+    200 + new `ETag`
+  - `DELETE /{id}`: soft delete (`DeletedAt` from `TimeProvider`) → 204; afterwards 404 everywhere
+- Validation (FluentValidation, called from the service after normalising: trim, SKU/size upper-case, blank → null):
+  name 2–200 with at least one letter/digit, description ≤ 4000, brand ≤ 100, category required and must exist (400),
+  status in enum, ≤ 50 attribute keys (≤ 50 chars); variants: SKU 3–64 `[A-Z0-9-]`, size ≤ 20, colour ≤ 50,
+  price ≥ 0 with ≤ 2 decimals, stock ≥ 0, no duplicate SKU or size/colour within the request.
+  Field errors use camelCase paths (`variants[1].price`). Length limits are constants on the entities, shared with EF.
+- JSON: unknown properties, missing required properties, nulls for non-nullable fields and numbers sent as strings → 400
+  (`RespectNullableAnnotations`, `RespectRequiredConstructorParameters`, strict number handling); serializer messages
+  hidden; same JSON settings for MVC and OpenAPI so the document shows enums as strings
+- Business rules: "Active needs an active variant" in `Product.CanHaveStatus` → 422 `product.no_active_variant`
+  (create and update); slug generated from the name (Vietnamese diacritics removed, `đ` → `d`)
+- Conflicts → 409 with `field`: SKU checked before insert, including SKUs of deleted products (`sku.duplicate`,
+  `variants[i].sku`); unique-index violations mapped in `AppDbContext.SaveChangesAsync` by index name
+  (`product.name_duplicate` / `sku.duplicate` / `variant.duplicate`), so races also give 409
+- `FashionCatalog.Api.http` with the happy path and every error case
 
 ## Simplified on purpose (v1)
 
@@ -42,6 +63,10 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - Migrations applied automatically on startup in Development (production would run them as a deploy step)
 - SKUs are never reused, even after their product is soft-deleted (plain unique index)
 - Product attributes stored as `JsonDocument`/jsonb without a schema (typed attribute definitions are future work)
+- Changing a product's name regenerates its slug (no slug history / redirects)
+- POST/PUT re-read the product after saving (one extra query) so the response is exactly what GET returns
+- Missing-property errors from the JSON serializer are reported under `$` without the field name
+  (the generic message hides .NET type names)
 
 ## Designed only (not built)
 
@@ -57,3 +82,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B0 Scaffold | Done | Build OK; `docker compose up -d` healthy; `dotnet run` → `/health` 200 (503 with DB stopped), `/swagger` 200, `/openapi/v1.json` 200, unknown route → 404 ProblemDetails with traceId, CORS preflight from :5173 OK. No tests yet (B6). EF/Npgsql pinned to 10.x (11.x targets .NET 11); FluentAssertions pinned to 7.2.0 (v8 needs a commercial licence). |
 | B1 Domain + DB | Done | Migration applied and seed ran on startup (6/12/33 rows); second start logs "Seed skipped". Verified in psql: all indexes and CHECKs present, xmin changes on UPDATE, CHECK rejects stock -1, inactive variant stored as false. Design-time decision: SKUs never reused (CLAUDE.md updated). |
 | B1 review fixes | Done | Post-merge review with the new project skills. ef-migration checklist passed (snake_case, CHECKs, partial/GIN/trigram indexes, no real xmin column, no pending model changes). Fixed: inline error codes → `ErrorCodes` constants (generic codes renamed to "area.reason"); `DatabaseSeeder.SeedAsync` split (data moved to `CreateProducts`), re-verified on a throwaway DB (6/12/33). |
+| B2 Product CRUD | Done | 22 curl scenarios pass (200/201/204/304/400/404/409/412/422/428), incl. reuse of a deleted product's slug (201) and of its SKU (409). Race: 5 parallel PUTs with one ETag → 1×200, 4×412. Log clean (0 WRN/ERR). Fixed on the way: request logging logged handled 4xx as 500 (pipeline order); OpenAPI showed enums as integers (MVC vs HTTP JSON options); EF logged expected unique violations at Error. Deferred by plan: integration tests (B6), cache invalidation (B5, no cache yet), `ProductListItemDto` (B3). |

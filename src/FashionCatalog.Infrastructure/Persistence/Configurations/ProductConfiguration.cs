@@ -16,10 +16,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasKey(product => product.Id);
         builder.Property(product => product.Id).ValueGeneratedNever(); // Guid v7 is set in the domain
 
-        builder.Property(product => product.Name).HasMaxLength(200).IsRequired();
-        builder.Property(product => product.Slug).HasMaxLength(220).IsRequired();
-        builder.Property(product => product.Description).HasMaxLength(4000);
-        builder.Property(product => product.Brand).HasMaxLength(100);
+        builder.Property(product => product.Name).HasMaxLength(Product.NameMaxLength).IsRequired();
+        builder.Property(product => product.Slug).HasMaxLength(Product.SlugMaxLength).IsRequired();
+        builder.Property(product => product.Description).HasMaxLength(Product.DescriptionMaxLength);
+        builder.Property(product => product.Brand).HasMaxLength(Product.BrandMaxLength);
 
         builder.Property(product => product.Status)
             .HasConversion<string>()
