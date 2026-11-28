@@ -1,3 +1,5 @@
+using FashionCatalog.Application.Features.Categories;
+using FashionCatalog.Application.Features.Images;
 using FashionCatalog.Application.Features.Products;
 using FashionCatalog.Application.Features.Variants;
 using FluentValidation;
@@ -26,6 +28,8 @@ public static class DependencyInjection
         // Feature services: concrete classes, no interfaces (only one implementation, nothing to swap).
         services.AddScoped<ProductService>();
         services.AddScoped<VariantService>();
+        services.AddScoped<ImageService>();
+        services.AddScoped<CategoryService>();
 
         return services;
     }

@@ -7,6 +7,7 @@ using FashionCatalog.Domain.Enums;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace FashionCatalog.Application.Features.Products;
 
@@ -15,6 +16,7 @@ public sealed class ProductService(
     IValidator<CreateProductRequest> createValidator,
     IValidator<UpdateProductRequest> updateValidator,
     IValidator<ProductListQuery> listQueryValidator,
+    HybridCache cache,
     TimeProvider timeProvider)
 {
     public async Task<PagedResponse<ProductListItemDto>> ListAsync(
@@ -46,7 +48,18 @@ public sealed class ProductService(
         return new PagedResponse<ProductListItemDto>(items, query.Page, query.PageSize, totalCount);
     }
 
-    public async Task<ProductDto> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    /// <summary>
+    /// Cached for 10 minutes under the tag product:{id}; every write to the product removes the tag.
+    /// For display only: stock decisions never read this (they use one SQL UPDATE, see StockWriter).
+    /// </summary>
+    public async Task<ProductDto> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        await cache.GetOrCreateAsync(
+            ProductCache.Key(id),
+            async token => await LoadProductAsync(id, token),
+            tags: [ProductCache.Tag(id)],
+            cancellationToken: cancellationToken);
+
+    private async Task<ProductDto> LoadProductAsync(Guid id, CancellationToken cancellationToken)
     {
         var product = await dbContext.Products
             .AsNoTracking()
@@ -54,6 +67,8 @@ public sealed class ProductService(
             .Select(ProductMappings.ToDto)
             .FirstOrDefaultAsync(cancellationToken);
 
+        // Throwing (instead of returning null) means "not found" is never cached, so requests for random ids
+        // cannot fill the cache.
         return product ?? throw ProductNotFound(id);
     }
 
@@ -126,7 +141,8 @@ public sealed class ProductService(
             throw StaleVersion();
         }
 
-        return await GetByIdAsync(id, cancellationToken);
+        await cache.InvalidateProductAsync(id, cancellationToken);
+        return await GetByIdAsync(id, cancellationToken); // reloads from the database and re-fills the cache
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
@@ -137,6 +153,7 @@ public sealed class ProductService(
         // Soft delete: the global query filter hides the product (and its variants/images) from now on.
         product.DeletedAt = timeProvider.GetUtcNow();
         await dbContext.SaveChangesAsync(cancellationToken);
+        await cache.InvalidateProductAsync(id, cancellationToken);
     }
 
     private static void ApplyChanges(Product product, UpdateProductRequest request)

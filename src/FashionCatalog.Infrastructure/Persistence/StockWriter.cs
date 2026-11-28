@@ -11,18 +11,18 @@ namespace FashionCatalog.Infrastructure.Persistence;
 /// </summary>
 internal sealed class StockWriter(AppDbContext dbContext) : IStockWriter
 {
-    public async Task<int?> TryAdjustAsync(Guid variantId, int delta, CancellationToken cancellationToken)
+    public async Task<StockWriteResult?> TryAdjustAsync(Guid variantId, int delta, CancellationToken cancellationToken)
     {
         // FormattableString: EF turns {delta} and {variantId} into SQL parameters (no string concatenation).
         // Raw SQL ignores EF's global query filters, so the soft-delete rule is written out (EXISTS).
-        // "AS \"Value\"" is the column name EF expects for a scalar SqlQuery<int>.
-        var rows = await dbContext.Database.SqlQuery<int>($"""
+        // The RETURNING columns are mapped to StockWriteResult by name (snake_case, like every other column).
+        var rows = await dbContext.Database.SqlQuery<StockWriteResult>($"""
             UPDATE product_variants AS v
             SET stock = v.stock + {delta}
             WHERE v.id = {variantId}
               AND v.stock + {delta} >= 0
               AND EXISTS (SELECT 1 FROM products AS p WHERE p.id = v.product_id AND p.deleted_at IS NULL)
-            RETURNING v.stock AS "Value"
+            RETURNING v.product_id, v.stock
             """).ToListAsync(cancellationToken);
 
         return rows.Count == 0 ? null : rows[0];

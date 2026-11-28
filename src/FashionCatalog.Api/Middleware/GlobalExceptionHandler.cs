@@ -29,6 +29,13 @@ internal sealed class GlobalExceptionHandler(
             PreconditionFailedException ex => CreateProblem(StatusCodes.Status412PreconditionFailed, "Precondition Failed", ex),
             PreconditionRequiredException ex => CreateProblem(StatusCodes.Status428PreconditionRequired, "Precondition Required", ex),
 
+            // Raised by the server itself, e.g. a body over the size limit (413) or a broken request.
+            BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => CreateProblem(
+                StatusCodes.Status413PayloadTooLarge, "Payload Too Large",
+                ErrorCodes.RequestTooLarge, "The request body is too large."),
+            BadHttpRequestException ex => CreateProblem(ex.StatusCode, "Bad Request",
+                ErrorCodes.RequestInvalid, "The request could not be read."),
+
             // Backstops: services should normally turn these into the exceptions above.
             DbUpdateConcurrencyException => CreateProblem(StatusCodes.Status412PreconditionFailed, "Precondition Failed",
                 ErrorCodes.ConcurrencyConflict, "The resource was changed by another request. Reload it and try again."),

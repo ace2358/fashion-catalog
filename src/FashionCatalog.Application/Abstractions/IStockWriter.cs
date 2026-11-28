@@ -8,7 +8,10 @@ public interface IStockWriter
 {
     /// <summary>
     /// Adds <paramref name="delta"/> (negative to remove) to the variant's stock if the result stays >= 0.
-    /// Returns the new stock, or null if no row was changed (variant missing/deleted, or not enough stock).
+    /// Returns the new stock and the variant's product (for cache invalidation), or null if no row was changed
+    /// (variant missing/deleted, or not enough stock).
     /// </summary>
-    Task<int?> TryAdjustAsync(Guid variantId, int delta, CancellationToken cancellationToken);
+    Task<StockWriteResult?> TryAdjustAsync(Guid variantId, int delta, CancellationToken cancellationToken);
 }
+
+public sealed record StockWriteResult(Guid ProductId, int Stock);

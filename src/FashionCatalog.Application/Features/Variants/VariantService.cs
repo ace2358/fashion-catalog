@@ -6,6 +6,7 @@ using FashionCatalog.Application.Features.Products;
 using FashionCatalog.Domain.Entities;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 
 namespace FashionCatalog.Application.Features.Variants;
@@ -16,6 +17,7 @@ public sealed class VariantService(
     IValidator<CreateVariantRequest> createValidator,
     IValidator<UpdateVariantRequest> updateValidator,
     IValidator<StockAdjustmentRequest> stockValidator,
+    HybridCache cache,
     ILogger<VariantService> logger)
 {
     public async Task<VariantDto> AddAsync(Guid productId, CreateVariantRequest request, CancellationToken cancellationToken)
@@ -49,6 +51,7 @@ public sealed class VariantService(
         };
         product.Variants.Add(variant);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await cache.InvalidateProductAsync(productId, cancellationToken);
 
         return variant.ToDto();
     }
@@ -91,6 +94,7 @@ public sealed class VariantService(
             throw StaleVersion();
         }
 
+        await cache.InvalidateProductAsync(productId, cancellationToken);
         return variant.ToDto();
     }
 
@@ -100,8 +104,8 @@ public sealed class VariantService(
         request = request.Normalize();
         await stockValidator.ValidateAndThrowAsync(request, cancellationToken);
 
-        var newStock = await stockWriter.TryAdjustAsync(variantId, request.Delta, cancellationToken);
-        if (newStock is null)
+        var result = await stockWriter.TryAdjustAsync(variantId, request.Delta, cancellationToken);
+        if (result is null)
         {
             // Nothing was updated: find out why (only now, so the happy path stays one statement).
             var currentStock = await dbContext.ProductVariants
@@ -121,11 +125,14 @@ public sealed class VariantService(
             };
         }
 
+        // The cached product page shows stock, so it must be refreshed too.
+        await cache.InvalidateProductAsync(result.ProductId, cancellationToken);
+
         // No stock ledger in v1: the reason is kept in the structured log.
         logger.LogInformation("Stock of variant {VariantId} adjusted by {Delta} to {Stock}. Reason: {Reason}",
-            variantId, request.Delta, newStock, request.Reason);
+            variantId, request.Delta, result.Stock, request.Reason);
 
-        return new StockAdjustmentResponse(variantId, newStock.Value);
+        return new StockAdjustmentResponse(variantId, result.Stock);
     }
 
     private async Task<Product> LoadProductWithVariantsAsync(Guid productId, CancellationToken cancellationToken) =>
