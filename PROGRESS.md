@@ -100,6 +100,18 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   (`BadHttpRequestException` mapped in `GlobalExceptionHandler`; `ReadFormBeforeBinding` filter makes the
   upload's 413 reach the handler instead of becoming a 400 inside model binding)
 
+- Tests (`tests/FashionCatalog.Api.Tests`, 25 tests, `dotnet test`, Docker required):
+  - Integration (Testcontainers PostgreSQL 17 + `WebApplicationFactory`, one shared container via the "Api"
+    collection, environment "Testing" so no seed; each test creates its own data with unique SKUs/names):
+    100 parallel stock −1 on stock 10 → exactly 10×200, 90×422 `stock.insufficient`, final stock 0;
+    two PUTs with the same ETag → 200 then 412 `product.concurrency_conflict`; PUT without If-Match → 428;
+    duplicate SKU → 409 `sku.duplicate` with `field`; negative price + duplicate size/colour → 400 with
+    `variants[0].price` and `variants[1].color`; deleted product → 404 (also after being cached);
+    create → 201 with Location and ETag; stock below zero → 422 with `currentStock`; stock change → next GET
+    shows it (cache invalidation)
+  - Unit: `CreateProductRequestValidator` (name, empty variants, price sign/decimals, SKU format, duplicate
+    SKU and size/colour in a request), `Product.CanHaveStatus` / `HasVariantWith`, `SlugGenerator` (Vietnamese)
+
 ## Simplified on purpose (v1)
 
 - Stock stored on `product_variants` (no separate inventory table or stock ledger)
@@ -153,3 +165,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B3 Product list | Done | 22 list scenarios pass (filters, sorts, paging, past-the-end page, 6×400). Verified escaping: "50%" matches only the literal, "50_" matches nothing. EXPLAIN shows `ix_products_name_trgm` serving `ILIKE` (on 12 rows the planner may prefer the partial slug index). OpenAPI lists camelCase query params and `PagedResponseOfProductListItemDto`. Fixed on the way: two-argument `EF.Functions.ILike` generates `ESCAPE ''` (escaping off) → pass `\` explicitly. Tests deferred to B6. |
 | B4 Variants + stock | Done | 24 scenarios pass (201/200/400/404/409/412/422/428). Stock race: 100 parallel −1 on stock 10 → exactly 10×200, 90×422, final 0 (counted with one result file per request). Log clean. Design change (agreed): GET /products/{id} no longer answers 304 — its ETag is the product row version, which variant/stock changes do not touch, so a 304 could serve stale stock; now `Cache-Control: no-cache`, ETag kept for If-Match (CLAUDE.md, plan.md updated). Stock SQL extends the CLAUDE.md statement with a soft-delete EXISTS (raw SQL bypasses query filters). POST variant reuses `CreateVariantRequest`. Tests deferred to B6, cache invalidation to B5. |
 | B5 Cache + images + categories | Done | 24 scenarios pass. Cache verified by counting SQL commands per GET (repeat GET = 0; fresh data after stock, variant, product, image writes; 404 never cached). Upload accepts real PNG/JPEG/WebP bytes, rejects a renamed .exe and HTML (magic bytes), empty/missing/oversized files (400), 7 MB body (413), 11th image (422); delete removes row and file. Fixed on the way: a too-large multipart body was turned into a 400 with an internal message by MVC model binding → `ReadFormBeforeBinding` resource filter; `RequestFormLimits` dropped so one limit applies. Tests deferred to B6. |
+| B6 Tests | Done | 25/25 pass, 4 runs in a row (~25 s each, mostly container start-up). Assertions check status AND ProblemDetails `code`/`errors`/`field`. Infrastructure: `ApiFactory` (container + factory in one class, migrations + one test category on start), `TestData` builders, `HttpExtensions` (API JSON options, If-Match helper, ProblemDetails readers). Testcontainers 4.17: image passed to the `PostgreSqlBuilder` constructor (parameterless one is obsolete). README: how to run tests. |
