@@ -1,7 +1,7 @@
 # Build plan and prompts
 
 Paste one prompt at a time into Claude Code. After each slice: review the diff, run it, commit,
-then move on. Times are targets for tonight (start ~22:00).
+then move on.
 
 ---
 
@@ -17,74 +17,90 @@ three most important consistency rules. Do not write any code yet.
 
 ## Backend
 
-### B0 · Scaffold (20 min)
+### B0 · Scaffold
 
 ```
 Do slice B0 only.
-- Create the solution FashionCatalog.sln with src/FashionCatalog.Api (.NET 10, controllers) and
-  tests/FashionCatalog.Api.Tests (xUnit).
+- Create the solution FashionCatalog.sln with the four projects from CLAUDE.md
+  (src/FashionCatalog.Domain, .Application, .Infrastructure, .Api with controllers, all .NET 10)
+  and tests/FashionCatalog.Api.Tests (xUnit). Set the project references exactly as CLAUDE.md says.
 - docker-compose.yml with postgres:17 (db fashion_catalog, user/password from .env), a volume and a healthcheck.
-- .env.example, .gitignore (dotnet + node + .env + wwwroot/uploads), editorconfig.
-- Add packages: Npgsql.EntityFrameworkCore.PostgreSQL, EFCore.NamingConventions, Microsoft.EntityFrameworkCore.Design,
-  FluentValidation.DependencyInjectionExtensions, Microsoft.Extensions.Caching.Hybrid, Scalar.AspNetCore,
-  Serilog.AspNetCore. Tests: FluentAssertions, Testcontainers.PostgreSql, Microsoft.AspNetCore.Mvc.Testing.
-- Program.cs: DI registrations, ProblemDetails, GlobalExceptionHandler (Common/), OpenAPI + Scalar,
+- .env.example, .gitignore (dotnet + node + .env + wwwroot/uploads), .editorconfig.
+- Add packages to the right projects: Npgsql.EntityFrameworkCore.PostgreSQL, EFCore.NamingConventions,
+  Microsoft.EntityFrameworkCore.Design, FluentValidation.DependencyInjectionExtensions,
+  Microsoft.Extensions.Caching.Hybrid, Swashbuckle.AspNetCore.SwaggerUI, Serilog.AspNetCore.
+  Tests: FluentAssertions, Testcontainers.PostgreSql, Microsoft.AspNetCore.Mvc.Testing.
+- One DI extension per layer: AddApplication(), AddInfrastructure(configuration).
+- Api/Program.cs: call those, ProblemDetails, GlobalExceptionHandler, built-in OpenAPI + Swagger UI,
   CORS for http://localhost:5173 from config, /health with a DB check, static files, Serilog request logging.
-- Common/ exceptions as listed in CLAUDE.md, mapped in GlobalExceptionHandler.
-Make sure `docker compose up -d` and `dotnet run` work and /scalar opens. Update PROGRESS.md and stop.
+- Application/Common exceptions as listed in CLAUDE.md, mapped in the Api's GlobalExceptionHandler.
+Make sure `docker compose up -d` and `dotnet run --project src/FashionCatalog.Api` work and /swagger opens.
+Update PROGRESS.md and stop.
 ```
 
-### B1 · Domain, DbContext, migration, seed (25 min)
+Status: done. EF Core/Npgsql pinned to 10.x, FluentAssertions 7.2.0, Postgres on host port 5433,
+connection string in user-secrets (`Database:ConnectionString`), API on http://localhost:5080.
+
+### B1 · Domain, DbContext, migration, seed
 
 ```
 Do slice B1 only.
-- Domain entities and enums exactly as in CLAUDE.md "Data model".
-- Infrastructure/AppDbContext with IEntityTypeConfiguration classes: snake_case, jsonb attributes,
+- Domain entities and enums exactly as in CLAUDE.md "Data model" (FashionCatalog.Domain, no package references).
+- Application/Abstractions/IAppDbContext (DbSets + SaveChangesAsync).
+- Infrastructure/AppDbContext : IAppDbContext with IEntityTypeConfiguration classes: snake_case, jsonb attributes,
   xmin Version tokens, check constraints, unique and partial indexes, GIN index on attributes,
   pg_trgm extension + trigram index on name, global query filter for soft delete.
-- Initial migration.
-- Seed on startup in Development only, if empty: 4 categories (Men>Shirts, Women>Dresses ...)
+- Infrastructure/Persistence: Configurations/, a SaveChanges interceptor that sets CreatedAt/UpdatedAt
+  from TimeProvider, and the initial migration in Persistence/Migrations:
+  `dotnet ef migrations add InitialCreate --project src/FashionCatalog.Infrastructure
+   --startup-project src/FashionCatalog.Api --output-dir Persistence/Migrations`
+- Infrastructure/Persistence seed, run on startup in Development only, if empty: 4 categories (Men>Shirts, Women>Dresses ...)
   and ~12 products with 2-4 variants each, realistic VND prices, Vietnamese and English names.
 Apply the migration, run the app, show me the generated SQL for product_variants. Update PROGRESS.md and stop.
 ```
 
-### B2 · Product CRUD + validation (45 min)
+### B2 · Product CRUD + validation
 
 ```
-Do slice B2 only: Features/Products.
-- DTOs (records): CreateProductRequest (with variants), UpdateProductRequest, ProductDto, ProductListItemDto, VariantDto.
-- FluentValidation validators with all business rules from CLAUDE.md (incl. duplicate size/color,
-  SKU format, price decimals, Active needs an active variant). Normalise: trim, SKU upper-case, slug from name.
-- ProductService + ProductsController for GET by id, POST, PUT (If-Match / ETag / 412 / 428), DELETE (soft).
+Do slice B2 only: products.
+- Application/Features/Products: DTOs (records) CreateProductRequest (with variants), UpdateProductRequest,
+  ProductDto, ProductListItemDto, VariantDto; validators; ProductService using IAppDbContext.
+- FluentValidation rules from CLAUDE.md (incl. duplicate size/color, SKU format, price decimals,
+  Active needs an active variant). Normalise: trim, SKU upper-case, slug from name.
+- Api/Controllers/ProductsController: GET by id, POST, PUT (If-Match / ETag / 412 / 428), DELETE (soft).
 - GET by id returns the ETag header and honours If-None-Match → 304.
 - Map unique-violation 23505 to 409 with the field name in ProblemDetails.
-Test the happy path and each error code with curl or the .http file, and show me the results.
+Test the happy path and each error code with curl or a .http file, and show me the results.
 Update PROGRESS.md and stop.
 ```
 
-### B3 · List endpoint (20 min)
+### B3 · List endpoint
 
 ```
 Do slice B3 only: GET /api/v1/products with the filters, sort and paging from CLAUDE.md.
-- Query object with validation (pageSize max 100, unknown sort → 400).
+- Application/Features/Products: ProductListQuery with a validator (pageSize max 100, unknown sort → 400),
+  ProductService.ListAsync; Application/Common/PagedResponse<T>. ProductsController gets the GET action.
 - AsNoTracking + projection; price range and size/color filters work through variants;
   q uses ILIKE on name (trigram index).
-- Response { items, page, pageSize, totalCount }; list items show min/max price, total stock, variant count, thumbnail.
+- Response PagedResponse<ProductListItemDto> { items, page, pageSize, totalCount, totalPages };
+  list items show min/max price, total stock, variant count, thumbnail.
 Show me the SQL EF generates for a filtered query. Update PROGRESS.md and stop.
 ```
 
-### B4 · Variants + atomic stock (30 min)
+### B4 · Variants + atomic stock
 
 ```
-Do slice B4 only: Features/Variants.
+Do slice B4 only: variants.
+- Application/Features/Variants (VariantService, DTOs, validators) + Api/Controllers/VariantsController.
 - POST /products/{id}/variants, PUT /products/{id}/variants/{variantId} (If-Match on the variant Version).
 - POST /variants/{variantId}/stock-adjustments { delta (non-zero, |delta| <= 10000), reason (required) }
-  using the single conditional UPDATE ... RETURNING from CLAUDE.md (ExecuteSql / SqlQuery, parameterised).
+  using the single conditional UPDATE ... RETURNING from CLAUDE.md, parameterised, behind
+  Application/Abstractions/IStockWriter, implemented by Infrastructure/Persistence/StockWriter.
   0 rows → 404 if the variant does not exist, else 422 with current stock in the ProblemDetails.
 Explain in 3 lines why this is safe under concurrency. Update PROGRESS.md and stop.
 ```
 
-### B5 · Caching + images (25 min)
+### B5 · Caching + images
 
 ```
 Do slice B5 only.
@@ -92,11 +108,12 @@ Do slice B5 only.
   successful write to the product, its variants, stock or images. Never read stock from cache for decisions.
 - Images: POST /products/{id}/images (multipart, jpg/png/webp, max 5 MB, check magic bytes not just the
   extension), save to wwwroot/uploads/{productId}/{guid}.{ext}, return the URL; DELETE removes file + row.
-  Put file storage behind an IFileStorage interface so Azure Blob can replace it later.
+  Application/Abstractions/IFileStorage, Infrastructure/Storage/LocalFileStorage, so Azure Blob can replace it later.
+- GET /categories: Application/Features/Categories (CategoryService, CategoryDto) + Api/Controllers/CategoriesController.
 Update PROGRESS.md and stop.
 ```
 
-### B6 · Tests (30 min)
+### B6 · Tests
 
 ```
 Do slice B6 only: tests/FashionCatalog.Api.Tests.
@@ -111,7 +128,7 @@ Do slice B6 only: tests/FashionCatalog.Api.Tests.
 Run them all and show me the output. Update PROGRESS.md and stop.
 ```
 
-### B7 · Postman + README (20 min, can be done after the front-end)
+### B7 · Postman + README (can be done after the front-end)
 
 ```
 Do slice B7 only.
@@ -128,7 +145,7 @@ Update PROGRESS.md and stop.
 
 ## Front-end (open a second Claude Code session in web/ once B4 works)
 
-### F0 · Scaffold (20 min)
+### F0 · Scaffold
 
 ```
 Read web/CLAUDE.md and the root CLAUDE.md. Do slice F0 only.
@@ -140,7 +157,7 @@ Read web/CLAUDE.md and the root CLAUDE.md. Do slice F0 only.
 Run it, update PROGRESS.md and stop.
 ```
 
-### F1 · Product list (30 min)
+### F1 · Product list
 
 ```
 Do slice F1 only: features/products api layer (queryKeys, productsApi, hooks) and ProductListPage.
@@ -150,7 +167,7 @@ Do slice F1 only: features/products api layer (queryKeys, productsApi, hooks) an
 Update PROGRESS.md and stop.
 ```
 
-### F2 · Create / edit form (40 min)
+### F2 · Create / edit form
 
 ```
 Do slice F2 only: ProductEditPage (create and edit) with ProductForm and VariantFields (useFieldArray).
@@ -160,7 +177,7 @@ Do slice F2 only: ProductEditPage (create and edit) with ProductForm and Variant
 Update PROGRESS.md and stop.
 ```
 
-### F3 · Stock + images + delete (30 min)
+### F3 · Stock + images + delete
 
 ```
 Do slice F3 only.
@@ -173,7 +190,7 @@ Update PROGRESS.md and stop.
 
 ---
 
-## Before submitting (morning)
+## Final review (before submitting)
 
 ```
 Review the whole repo against docs/requirements.md and CLAUDE.md. List anything missing, inconsistent,
