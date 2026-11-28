@@ -9,6 +9,7 @@ Q5: front-end).
 - **Front-end (`web/`):** done. Product list with URL filters, create/edit form with variants, conflict handling
   (412), stock adjustments, image upload, delete; 3 component tests.
 
+Design report (decisions and trade-offs): [docs/design.md](docs/design.md).
 Status per slice, simplifications and open points: [PROGRESS.md](PROGRESS.md).
 
 ## Contents
@@ -111,7 +112,8 @@ variant; at most 10 images per product. Input is trimmed; SKUs and sizes are upp
 
 ## Errors
 
-Every error is an RFC 9457 ProblemDetails with a stable `code` the client can switch on, plus `traceId`:
+Every error is an RFC 9457 ProblemDetails with a `traceId`. Errors raised by the application also have a stable `code`
+the client can switch on (framework errors such as an unknown route, 405 or 415 do not):
 
 ```json
 { "status": 422, "title": "Business rule violated", "code": "stock.insufficient",
@@ -192,11 +194,12 @@ against the latest stock. 0 rows → 404 or 422. The `CHECK (stock >= 0)` constr
 parallel −1 on stock 10 → exactly 10 succeed, stock ends at 0.
 
 **Database as the last line of defence.** Unique indexes and CHECK constraints enforce the rules even if two
-requests race past the application checks; those violations are mapped to 409/422, never 500.
+requests race past the application checks; those violations are mapped to 409/422.
 
 **Caching.** `GET /products/{id}` is cached with HybridCache for 10 minutes under the tag `product:{id}`. Every
 write to the product, its variants, stock or images removes the tag after the save succeeds. Stock decisions
-never read the cache. Lists are not cached (filters make keys too varied; the queries are index-backed).
+never read the cache. Lists are not cached (filters make keys too varied). In a rare race (a read that overlaps a
+write) an old copy can return to the cache; see Limitations.
 
 **Validation in layers.** The JSON serializer rejects unknown, missing, null or mistyped fields; FluentValidation
 checks formats and limits after normalising input; rules that need data (category exists, SKU free, "Active needs
@@ -228,14 +231,21 @@ Simplified on purpose in v1:
 - **Stock** lives on the variant; no stock ledger (the adjustment reason is only logged). Next: a
   `stock_movements` table for history and audit.
 - **Cache** is in-memory per instance; with several API instances invalidation is local. Next: Redis as
-  HybridCache's distributed level with a backplane. A rare race can re-cache old data for up to 10 minutes.
+  HybridCache's distributed level with a backplane. In a rare race (a GET that overlaps
+  a write) an old copy can be cached again, for up to 10 minutes or until the next write to that product. Displayed
+  stock may then be wrong and an edit based on it gets 412; the database itself stays correct. Next: a shorter expiry.
 - **Paging** is offset-based with `COUNT(*)`. Next: keyset (cursor) paging for deep pages.
+- **List speed:** name search uses its index; the other filters and sorts scan (measurements in
+  [docs/design.md](docs/design.md#8-caching-and-performance)). Next: better-fitting indexes.
+- **Extreme input** gives 500: stock totals beyond 32 bits (this also breaks list pages that contain the product),
+  very large page numbers, NUL characters in text. Next: stricter limits in the validators.
 - **Images** are stored in `wwwroot/uploads` and buffered in memory (max 5 MB); no resizing, no re-ordering.
   Next: Azure Blob/S3 + CDN, thumbnails.
 - **Search** is case-insensitive but not accent-insensitive ("vay" does not find "váy"). Next: `unaccent`.
 - **Concurrency edge cases:** a stock change also changes the variant's version, so editing that variant
-  afterwards needs a reload (412); "an Active product needs an active variant" and case-insensitive colours are
-  checked per request, so two simultaneous edits could both pass. Next: lock or version the product row;
+  afterwards needs a reload (412); a stale variant update that changes nothing gets 200 instead of 412; "an Active
+  product needs an active variant", case-insensitive colours and the 10-image limit are checked per request, so
+  simultaneous requests can break them. Next: lock or version the product row;
   a functional unique index on `(product_id, upper(size), lower(color))`.
 - `GET /products/{id}` answers 200 every time (no `If-None-Match`/304), because variant and stock changes do not
   change the product's ETag.

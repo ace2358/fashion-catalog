@@ -119,6 +119,8 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   architecture, database, design decisions (PostgreSQL, concurrency, atomic stock, caching, validation,
   uploads), environment variables, limitations and future improvements
 
+- Design report: `docs/design.md` (decisions, rejected alternatives, edge-case table, limitations)
+
 - Front-end scaffold (`web/`, F0):
   - Vite + React 19 + TypeScript strict, Tailwind 4 + shadcn/ui (button, input, label, select, table, dialog, form, badge,
     skeleton, sonner), `@/` import alias, oxlint, `.nvmrc` (22), `.env.example` (`VITE_API_BASE_URL` = API origin)
@@ -193,6 +195,14 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   race, put the old version back in the cache; the 10-minute expiry bounds it
 - Images: uploads are buffered in memory (max 5 MB each); no resizing/thumbnails; no image re-ordering endpoint;
   image URLs are relative (`/uploads/...`), the client prefixes the API origin
+- The 10-image limit is checked per request: parallel uploads can exceed it and share a sort order (30 parallel uploads
+  stored 19 images)
+- A variant PUT with a stale version and unchanged values returns 200, not 412 (EF sends no UPDATE)
+- Extreme input gives 500: total stock or an adjustment beyond 32 bits (a product like that also breaks list pages that
+  contain it), very large page numbers, NUL characters in text
+- List speed (100,000 generated products): name search uses its index; default list, category, size/colour and price
+  sort scan (numbers in `docs/design.md`); the composite category index is not used because of the parent-category OR
+- Framework errors (unknown route, 405, 415) have no `code`; numeric enum values are accepted as input
 - `GET /categories` returns a plain array (small reference data), not `PagedResponse`
 - Missing-property errors from the JSON serializer are reported under `$` without the field name
   (the generic message hides .NET type names)
@@ -230,3 +240,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | F1 Product list | Done | `npm run build` and `npm run lint` clean; Vitest tests come in F3. Checked in headless Chrome against the running API: paging + Back, debounced search (1 request for 2 keystrokes), two filters changed in quick succession, reload keeps filters, clear, category tree, sort, empty, page 99, min > max (400), invalid URL values, price range; with simulated responses: slow API (skeleton, previous rows kept), API down (3 attempts, error, retry works), thumbnail. No page overflow at 390 px. |
 | F2 Create / edit form | Done | `npm run build` and `npm run lint` clean; Vitest tests come in F3. Checked in headless Chrome against the real API on a throwaway database: client rules, 409 SKU (create and edit row) and name, created (1 POST even with a forced second submit) without leave prompt, edit = PUT product + PUT variant + POST variant with the right If-Match, 412 on product and on variant (stock moved) + reload + save again, partial failure + retry, status/variant ordering both ways, leave prompts, deleted/unknown product, no overflow at 390 px. The 400 mapping used a simulated response (the client rules catch real ones first). Fixed on the way: a forced submit while saving sent a second POST. shadcn `textarea` added; `FormField` got the third React Hook Form type parameter; `ListMessage` renamed to `MessagePanel`. |
 | F3 Stock + images + delete | Done | `npm run build`, `npm run lint` clean; 3/3 tests pass, and each was checked to fail when the behaviour it covers is broken. Checked in headless Chrome against the real API on a throwaway database and upload folder: stock rules, 422, adjust + save without 412, edited elsewhere + adjust → still 412, no answer; rejected files (no request), renamed text file (400), two uploads in order, 4 MB with progress, network error + Retry, 11th image (422), image and product delete incl. already deleted elsewhere (404), product save after uploads without 412, no overflow at 390 px. Files were chosen through the file input; the drag-and-drop gesture itself was not exercised. Versions: react-dropzone 20.2, Vitest 5.1, RTL 16.3, MSW 3.0 (`onUnhandledFrame` replaces `onUnhandledRequest`), jsdom 31 (needs Node ≥ 22.22.2). |
+| Review + design report | Done | Whole repo reviewed against the brief; probes against a throwaway database (findings above). Forced race with one reader: 13 of 60 products kept an old cached copy after a stock write (known trade-off, kept at 10 minutes). Cache, 500s and races not changed in code. `docs/design.md` written; README corrected (cache race, "never 500", "index-backed", `code`, image limit). Tests at review: 25/25 backend, 3/3 front-end. |
