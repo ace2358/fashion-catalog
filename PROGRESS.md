@@ -138,6 +138,17 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
     badge, Edit link; 10 rows per page
   - skeleton rows on first load, previous rows kept (dimmed) while fetching, empty state with "Clear filters",
     page past the end, network/5xx error with "Try again", 400 error with the field messages and "Clear filters"
+- Create and edit pages (`/products/new`, `/products/:id`, F2):
+  - `ProductForm` + `VariantFields` (`useFieldArray`); Zod schemas mirror the backend rules (trim, SKU/size upper-case, limits,
+    price decimals, duplicate SKU and size/colour, Active needs an active variant, max 50 variants on create)
+  - server errors (`lib/serverErrors`): 400 `errors` and 409 `field` shown on the field (also variant rows), 422
+    `product.no_active_variant` on the status or the row, anything else as a form-level message
+  - edit (`lib/saveSteps`): only the needed requests, in a safe order (product first; last when it becomes Active;
+    deactivations after other variant changes); product PUT sends the ETag from GET, variant PUT its own version;
+    a partly failed save tells the user, and Save then continues with what is missing; attributes are sent back unchanged
+  - 412 opens `ConcurrencyConflictDialog` (reload latest / keep editing); background refetches never replace the ETag in use
+  - Save disabled while pending (one request per save), toasts, list + detail queries invalidated, unsaved-changes prompt
+    (links, Back button, reload/close tab), skeleton, not-found and error states
 
 ## Simplified on purpose (v1)
 
@@ -174,6 +185,11 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - Missing-property errors from the JSON serializer are reported under `$` without the field name
   (the generic message hides .NET type names)
 - Front-end: light theme only; no i18n (English UI)
+- Editing a product is several requests (the API saves product and variants separately), so it is not atomic: a failure
+  half-way keeps the earlier steps and says so (one combined endpoint would fix it)
+- Edit form: variants cannot be removed, only deactivated; SKU and stock are read-only for saved variants (stock: F3);
+  attributes are not editable; swapping size/colour between two variants in one save gives 409
+- After a partly saved edit, typing the old values back counts as "no unsaved changes" for the leave prompt
 - Product list: page size fixed at 10; size and colour are free-text filters (exact match, like the API); if a background
   refresh fails, the last loaded rows stay visible without a message
 
@@ -198,4 +214,5 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B6 Tests | Done | 25/25 pass, 4 runs in a row (~25 s each, mostly container start-up). Assertions check status AND ProblemDetails `code`/`errors`/`field`. Infrastructure: `ApiFactory` (container + factory in one class, migrations + one test category on start), `TestData` builders, `HttpExtensions` (API JSON options, If-Match helper, ProblemDetails readers). Testcontainers 4.17: image passed to the `PostgreSqlBuilder` constructor (parameterless one is obsolete). README: how to run tests. |
 | B7 Postman + README | Done | Collection generated from a script (valid JSON, 23 scripts pass `node --check`). Newman itself was not run here (downloading it was not permitted in this session); instead every request was sent in order against the running API with variables substituted: 22/22 got the expected status and `code`. README rewritten for reviewers; front-end documented as in progress. |
 | F0 Front-end scaffold | Done | `npm run build` and `npm run lint` clean; no front-end tests yet (Vitest comes in F3). Checked in headless Chrome against the running API: `/` → `/products`, 404 page, blocked page chunk → error boundary inside the shell, no overflow at 390 px; `apiClient` 200, readable ETag (CORS), 400 with field errors, 404, 428, aborted, API down. Run on Node 24 (only version on this machine), not on 22. TypeScript pinned to 5.9 (openapi-typescript 7 needs 5.x); React Router 8 needs Node ≥ 22.22. shadcn: the current Radix style has no `form`, so it comes from the `new-york-v4` registry; `cn` (by the shadcn author) replaces clsx + tailwind-merge; `next-themes` removed. oxlint is the linter of the Vite template. |
-| F1 Product list | Done | `npm run build` and `npm run lint` clean; Vitest tests come in F3. Checked in headless Chrome against the running API: paging + Back, debounced search (1 request for 2 keystrokes), two filters changed in quick succession, reload keeps filters, clear, category tree, sort, empty, page 99, min > max (400), invalid URL values, price range; with simulated responses: slow API (skeleton, previous rows kept), API down (3 attempts, error, retry works), thumbnail. No page overflow at 390 px. Open: the Edit link shows the 404 page until F2; Delete is F3. |
+| F1 Product list | Done | `npm run build` and `npm run lint` clean; Vitest tests come in F3. Checked in headless Chrome against the running API: paging + Back, debounced search (1 request for 2 keystrokes), two filters changed in quick succession, reload keeps filters, clear, category tree, sort, empty, page 99, min > max (400), invalid URL values, price range; with simulated responses: slow API (skeleton, previous rows kept), API down (3 attempts, error, retry works), thumbnail. No page overflow at 390 px. Open: Delete is F3. |
+| F2 Create / edit form | Done | `npm run build` and `npm run lint` clean; Vitest tests come in F3. Checked in headless Chrome against the real API on a throwaway database: client rules, 409 SKU (create and edit row) and name, created (1 POST even with a forced second submit) without leave prompt, edit = PUT product + PUT variant + POST variant with the right If-Match, 412 on product and on variant (stock moved) + reload + save again, partial failure + retry, status/variant ordering both ways, leave prompts, deleted/unknown product, no overflow at 390 px. The 400 mapping used a simulated response (the client rules catch real ones first). Fixed on the way: a forced submit while saving sent a second POST. shadcn `textarea` added; `FormField` got the third React Hook Form type parameter; `ListMessage` renamed to `MessagePanel`. Open: a stock change in F3 must also update the version the form holds, or the next variant save gets 412. |

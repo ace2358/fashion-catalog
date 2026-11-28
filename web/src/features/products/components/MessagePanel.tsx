@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 
-type ListMessageProps = {
+type MessagePanelProps = {
   title: string
   detail: string
   action?: { label: string; onClick: () => void }
@@ -8,8 +8,8 @@ type ListMessageProps = {
   isError?: boolean
 }
 
-/** Takes the place of the table when there are no rows to show (empty or error). */
-export function ListMessage({ title, detail, action, isError = false }: ListMessageProps) {
+/** Takes the place of the table or form when there is nothing to show (empty, not found, error). */
+export function MessagePanel({ title, detail, action, isError = false }: MessagePanelProps) {
   return (
     <div
       role={isError ? 'alert' : undefined}

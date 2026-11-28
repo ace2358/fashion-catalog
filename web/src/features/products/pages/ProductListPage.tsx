@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { Button } from '@/components/ui/button'
 import { useCategories, useProducts } from '@/features/products/api/hooks'
-import { ListMessage } from '@/features/products/components/ListMessage'
+import { MessagePanel } from '@/features/products/components/MessagePanel'
 import { ProductFilters } from '@/features/products/components/ProductFilters'
 import { ProductListError } from '@/features/products/components/ProductListError'
 import { ProductPagination } from '@/features/products/components/ProductPagination'
@@ -21,7 +23,12 @@ export default function ProductListPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Products</h1>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Products</h1>
+        <Button asChild>
+          <Link to="/products/new">New product</Link>
+        </Button>
+      </div>
       <ProductFilters
         key={clearCount}
         query={query}
@@ -54,7 +61,7 @@ export default function ProductListPage() {
     const isStale = products.isPlaceholderData
     if (items.length === 0 && totalCount > 0) {
       return (
-        <ListMessage
+        <MessagePanel
           title="This page does not exist"
           detail={`The last page is page ${totalPages}.`}
           action={{ label: 'Go to the first page', onClick: () => setParam('page', '') }}
@@ -63,13 +70,13 @@ export default function ProductListPage() {
     }
     if (items.length === 0) {
       return hasFilters ? (
-        <ListMessage
+        <MessagePanel
           title="No products found"
           detail="No product matches these filters."
           action={{ label: 'Clear filters', onClick: handleClearFilters }}
         />
       ) : (
-        <ListMessage title="No products yet" detail="Products appear here once they are created." />
+        <MessagePanel title="No products yet" detail="Products appear here once they are created." />
       )
     }
 

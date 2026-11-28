@@ -1,4 +1,4 @@
-import { ListMessage } from '@/features/products/components/ListMessage'
+import { MessagePanel } from '@/features/products/components/MessagePanel'
 import { ApiError } from '@/lib/problemDetails'
 
 type ProductListErrorProps = {
@@ -12,7 +12,7 @@ export function ProductListError({ error, onRetry, onClearFilters }: ProductList
   if (error instanceof ApiError && error.status === 400) {
     const messages = Object.values(error.fieldErrors).flat()
     return (
-      <ListMessage
+      <MessagePanel
         isError
         title="These filters are not valid"
         detail={messages.length > 0 ? messages.join(' ') : error.message}
@@ -22,7 +22,7 @@ export function ProductListError({ error, onRetry, onClearFilters }: ProductList
   }
 
   return (
-    <ListMessage
+    <MessagePanel
       isError
       title="Products could not be loaded"
       detail={error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'}

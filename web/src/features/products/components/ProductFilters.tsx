@@ -4,6 +4,7 @@ import type { Category, ProductListQuery } from '@/features/products/api/product
 import { DebouncedInput } from '@/features/products/components/DebouncedInput'
 import { SelectFilter } from '@/features/products/components/SelectFilter'
 import { DEFAULT_SORT, PRODUCT_STATUSES, SORT_OPTIONS, type FilterKey } from '@/features/products/hooks/useProductListParams'
+import { toCategoryOptions } from '@/features/products/lib/categoryOptions'
 
 /** A Radix Select item cannot have an empty value, so "no filter" needs a name. */
 const ALL = 'all'
@@ -46,8 +47,8 @@ export function ProductFilters(props: ProductFiltersProps) {
         value={query.categoryId ?? ALL}
         options={[
           { value: ALL, label: categoriesUnavailable ? 'Categories unavailable' : 'All categories' },
-          ...categories.map((category) => ({ value: category.id, label: categoryPath(category, categories) })),
-        ].sort(allFirstThenByLabel)}
+          ...toCategoryOptions(categories),
+        ]}
         onChange={(value) => onChange('categoryId', value === ALL ? '' : value)}
         disabled={categories.length === 0}
       />
@@ -79,16 +80,4 @@ export function ProductFilters(props: ProductFiltersProps) {
       )}
     </div>
   )
-}
-
-/** "Men" or "Men › Shirts", so a child is listed under its parent. */
-function categoryPath(category: Category, categories: Category[]): string {
-  const parent = categories.find((other) => other.id === category.parentId)
-  return parent ? `${parent.name} › ${category.name}` : category.name
-}
-
-function allFirstThenByLabel(a: { value: string; label: string }, b: { value: string; label: string }): number {
-  if (a.value === ALL) return -1
-  if (b.value === ALL) return 1
-  return a.label.localeCompare(b.label)
 }

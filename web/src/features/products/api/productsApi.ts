@@ -6,11 +6,54 @@ export type ProductListItem = components['schemas']['ProductListItemDto']
 export type ProductListPage = components['schemas']['PagedResponseOfProductListItemDto']
 export type ProductStatus = components['schemas']['ProductStatus']
 export type Category = components['schemas']['CategoryDto']
+export type Product = components['schemas']['ProductDto']
+export type Variant = components['schemas']['VariantDto']
+export type CreateProductRequest = components['schemas']['CreateProductRequest']
+export type UpdateProductRequest = components['schemas']['UpdateProductRequest']
+export type CreateVariantRequest = components['schemas']['CreateVariantRequest']
+export type UpdateVariantRequest = components['schemas']['UpdateVariantRequest']
+
+/** A product together with the ETag it was loaded with; PUT must send that ETag back as If-Match. */
+export type ProductWithETag = { product: Product; etag: string }
 
 // "signal" comes from TanStack Query: it aborts the request when its result is no longer needed.
 
 export async function getProducts(query: ProductListQuery, signal: AbortSignal): Promise<ProductListPage> {
   const response = await apiClient.get<ProductListPage>('/products', { params: query, signal })
+  return response.data
+}
+
+export async function getProduct(id: string, signal: AbortSignal): Promise<ProductWithETag> {
+  const response = await apiClient.get<Product>(`/products/${encodeURIComponent(id)}`, { signal })
+  return { product: response.data, etag: String(response.headers.etag) }
+}
+
+export async function createProduct(body: CreateProductRequest): Promise<Product> {
+  const response = await apiClient.post<Product>('/products', body)
+  return response.data
+}
+
+/** Product fields only; variants have their own endpoints. */
+export async function updateProduct(id: string, etag: string, body: UpdateProductRequest): Promise<ProductWithETag> {
+  const response = await apiClient.put<Product>(`/products/${id}`, body, { headers: { 'If-Match': etag } })
+  return { product: response.data, etag: String(response.headers.etag) }
+}
+
+export async function addVariant(productId: string, body: CreateVariantRequest): Promise<Variant> {
+  const response = await apiClient.post<Variant>(`/products/${productId}/variants`, body)
+  return response.data
+}
+
+/** A variant's ETag is its quoted version. */
+export async function updateVariant(
+  productId: string,
+  variantId: string,
+  version: number,
+  body: UpdateVariantRequest,
+): Promise<Variant> {
+  const response = await apiClient.put<Variant>(`/products/${productId}/variants/${variantId}`, body, {
+    headers: { 'If-Match': `"${version}"` },
+  })
   return response.data
 }
 
