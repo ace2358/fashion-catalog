@@ -96,7 +96,7 @@ public sealed class ProductService(
     public async Task<ProductDto> UpdateAsync(
         Guid id, UpdateProductRequest request, string? ifMatch, CancellationToken cancellationToken)
     {
-        var expectedVersion = ParseIfMatch(ifMatch);
+        var expectedVersion = ETagHelper.ParseIfMatch(ifMatch, StaleVersion);
         request = request.Normalize();
         await updateValidator.ValidateAndThrowAsync(request, cancellationToken);
 
@@ -191,17 +191,6 @@ public sealed class ProductService(
             throw new BusinessRuleException(ErrorCodes.ProductNoActiveVariant,
                 "A product can only be Active if it has at least one active variant.");
         }
-    }
-
-    private static uint ParseIfMatch(string? ifMatch)
-    {
-        if (string.IsNullOrWhiteSpace(ifMatch))
-        {
-            throw new PreconditionRequiredException(ErrorCodes.IfMatchRequired,
-                "Send the If-Match header with the ETag from GET /products/{id}.");
-        }
-
-        return ETagHelper.TryParse(ifMatch, out var version) ? version : throw StaleVersion();
     }
 
     private static NotFoundException ProductNotFound(Guid id) =>

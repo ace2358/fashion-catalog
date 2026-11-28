@@ -42,10 +42,6 @@ GET {{baseUrl}}/products/{{productId}}
 
 @etag = {{get.response.headers.ETag}}
 
-### Get with If-None-Match = current ETag -> 304
-GET {{baseUrl}}/products/{{productId}}
-If-None-Match: {{etag}}
-
 ### Update with the current ETag -> 200 + new ETag
 PUT {{baseUrl}}/products/{{productId}}
 Content-Type: application/json
@@ -121,6 +117,56 @@ Content-Type: application/json
   "status": "Active",
   "variants": [ { "sku": "INACTIVE-1", "size": "M", "color": "Grey", "price": 1000, "isActive": false } ]
 }
+
+### ---------- Variants and stock (run before the delete below) ----------
+
+### Add a variant -> 201 (Location = the product) + ETag = variant version
+# @name addVariant
+POST {{baseUrl}}/products/{{productId}}/variants
+Content-Type: application/json
+
+{ "sku": "SST-TEE-BLK-M", "size": "M", "color": "Black", "price": 209000, "stock": 4 }
+
+@variantId = {{addVariant.response.body.$.id}}
+@variantEtag = {{addVariant.response.headers.ETag}}
+
+### Same size/colour again (colour case ignored) -> 409 variant.duplicate
+POST {{baseUrl}}/products/{{productId}}/variants
+Content-Type: application/json
+
+{ "sku": "SST-TEE-BLK-M2", "size": "m", "color": "black", "price": 209000 }
+
+### Update a variant with its ETag -> 200 + new ETag
+PUT {{baseUrl}}/products/{{productId}}/variants/{{variantId}}
+Content-Type: application/json
+If-Match: {{variantEtag}}
+
+{ "size": "M", "color": "Black", "price": 219000, "isActive": true }
+
+### Same update with the old ETag -> 412 variant.concurrency_conflict
+PUT {{baseUrl}}/products/{{productId}}/variants/{{variantId}}
+Content-Type: application/json
+If-Match: {{variantEtag}}
+
+{ "size": "M", "color": "Black", "price": 229000, "isActive": true }
+
+### Stock in -> 200 { variantId, stock }
+POST {{baseUrl}}/variants/{{variantId}}/stock-adjustments
+Content-Type: application/json
+
+{ "delta": 10, "reason": "Received from supplier" }
+
+### Stock out beyond what is left -> 422 stock.insufficient with currentStock
+POST {{baseUrl}}/variants/{{variantId}}/stock-adjustments
+Content-Type: application/json
+
+{ "delta": -1000, "reason": "Order #1001" }
+
+### Delta 0 / missing reason -> 400
+POST {{baseUrl}}/variants/{{variantId}}/stock-adjustments
+Content-Type: application/json
+
+{ "delta": 0, "reason": "" }
 
 ### Delete (soft) -> 204
 DELETE {{baseUrl}}/products/{{productId}}

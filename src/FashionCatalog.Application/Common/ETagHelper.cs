@@ -1,9 +1,11 @@
 using System.Globalization;
+using FashionCatalog.Application.Common.Errors;
+using FashionCatalog.Application.Common.Exceptions;
 
 namespace FashionCatalog.Application.Common;
 
 /// <summary>
-/// ETags are the row's xmin version in quotes, e.g. "1234". Plain string handling, no HTTP types,
+/// ETags are a row's xmin version in quotes, e.g. "1234". Plain string handling, no HTTP types,
 /// so services can use it too.
 /// </summary>
 public static class ETagHelper
@@ -11,9 +13,20 @@ public static class ETagHelper
     public static string Format(uint version) => $"\"{version.ToString(CultureInfo.InvariantCulture)}\"";
 
     /// <summary>
-    /// Parses an If-Match value. Only a single strong ETag ("1234") is accepted; anything else
-    /// (a list, "*", a weak W/"1234") returns false and the caller answers 412.
+    /// Reads the If-Match header of an update. Missing → 428. Anything that is not a single strong ETag
+    /// ("1234") — a list, "*", a weak W/"1234" — cannot match a version, so it is treated as stale (412).
     /// </summary>
+    public static uint ParseIfMatch(string? ifMatch, Func<PreconditionFailedException> staleVersion)
+    {
+        if (string.IsNullOrWhiteSpace(ifMatch))
+        {
+            throw new PreconditionRequiredException(ErrorCodes.IfMatchRequired,
+                "Send the If-Match header with the ETag/version you loaded.");
+        }
+
+        return TryParse(ifMatch, out var version) ? version : throw staleVersion();
+    }
+
     public static bool TryParse(string? value, out uint version)
     {
         version = 0;
@@ -22,21 +35,5 @@ public static class ETagHelper
                && trimmed[0] == '"'
                && trimmed[^1] == '"'
                && uint.TryParse(trimmed.AsSpan(1, trimmed.Length - 2), NumberStyles.None, CultureInfo.InvariantCulture, out version);
-    }
-
-    /// <summary>
-    /// If-None-Match check for GET: true if the header lists this version (or "*"). Uses weak comparison,
-    /// as RFC 9110 requires for If-None-Match, so W/"1234" also matches.
-    /// </summary>
-    public static bool Matches(string? ifNoneMatch, uint version)
-    {
-        if (string.IsNullOrWhiteSpace(ifNoneMatch))
-        {
-            return false;
-        }
-
-        var current = Format(version);
-        return ifNoneMatch.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Any(tag => tag == "*" || tag == current || tag == "W/" + current);
     }
 }

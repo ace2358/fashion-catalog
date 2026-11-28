@@ -105,7 +105,7 @@ Rules:
 | Method | Route | Notes |
 | --- | --- | --- |
 | GET | /products | filters: q, categoryId, status, minPrice, maxPrice, size, color; sort: name, -name, price, -price, createdAt, -createdAt; page, pageSize (max 100). Returns `PagedResponse<ProductListItemDto>` |
-| GET | /products/{id} | product + variants + images; `ETag` header = product Version; supports `If-None-Match` → 304 |
+| GET | /products/{id} | product + variants + images; `ETag` header = product Version (for If-Match on PUT); `Cache-Control: no-cache`; no `If-None-Match`/304 (variant and stock changes do not change the product Version) |
 | POST | /products | create product with ≥1 variant in one transaction → 201 + Location |
 | PUT | /products/{id} | product fields only (not variants); **requires `If-Match`** (428 if missing, 412 if stale); returns 200 + new ETag |
 | DELETE | /products/{id} | soft delete → 204 |
@@ -172,10 +172,15 @@ Security basics
   `DbUpdateConcurrencyException` → 412.
 - Stock adjustment is ONE SQL statement, never read-modify-write in C#:
   ```sql
-  UPDATE product_variants SET stock = stock + @delta
-  WHERE id = @id AND stock + @delta >= 0
-  RETURNING stock;
+  UPDATE product_variants AS v
+  SET stock = v.stock + @delta
+  WHERE v.id = @id
+    AND v.stock + @delta >= 0
+    AND EXISTS (SELECT 1 FROM products AS p WHERE p.id = v.product_id AND p.deleted_at IS NULL)
+  RETURNING v.stock;
   ```
+  The `EXISTS` is needed because raw SQL bypasses EF's soft-delete query filter. Lives in
+  `Infrastructure/Persistence/StockWriter` behind `IStockWriter`.
   0 rows → check whether the variant exists (404) else 422. The CHECK constraint is the backstop.
 - Product create (product + variants) is one `SaveChanges` = one transaction.
 

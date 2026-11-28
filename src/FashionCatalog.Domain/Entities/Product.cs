@@ -44,6 +44,15 @@ public sealed class Product : IAuditableEntity
 
     public bool HasActiveVariant() => Variants.Any(variant => variant.IsActive);
 
+    /// <summary>
+    /// Business rule: one variant per size/colour. Colour is compared case-insensitively ("Red" = "red");
+    /// sizes are stored upper-case. <paramref name="exceptVariantId"/> skips the variant being edited.
+    /// </summary>
+    public bool HasVariantWith(string size, string color, Guid? exceptVariantId = null) =>
+        Variants.Any(variant => variant.Id != exceptVariantId
+                                && string.Equals(variant.Size, size, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(variant.Color, color, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Business rule: a product can only be Active if at least one of its variants is active.</summary>
     public bool CanHaveStatus(ProductStatus status) => status != ProductStatus.Active || HasActiveVariant();
 }

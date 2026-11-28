@@ -68,7 +68,7 @@ Do slice B2 only: products.
 - FluentValidation rules from CLAUDE.md (incl. duplicate size/color, SKU format, price decimals,
   Active needs an active variant). Normalise: trim, SKU upper-case, slug from name.
 - Api/Controllers/ProductsController: GET by id, POST, PUT (If-Match / ETag / 412 / 428), DELETE (soft).
-- GET by id returns the ETag header and honours If-None-Match → 304.
+- GET by id returns the ETag header (If-None-Match/304 was removed in B4: variant/stock changes do not change it).
 - Map unique-violation 23505 to 409 with the field name in ProblemDetails.
 Test the happy path and each error code with curl or a .http file, and show me the results.
 Update PROGRESS.md and stop.

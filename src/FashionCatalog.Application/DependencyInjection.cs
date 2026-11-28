@@ -1,4 +1,5 @@
 using FashionCatalog.Application.Features.Products;
+using FashionCatalog.Application.Features.Variants;
 using FluentValidation;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,7 @@ public static class DependencyInjection
 
         // Feature services: concrete classes, no interfaces (only one implementation, nothing to swap).
         services.AddScoped<ProductService>();
+        services.AddScoped<VariantService>();
 
         return services;
     }

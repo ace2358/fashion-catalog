@@ -22,7 +22,10 @@ public static class ErrorCodes
     public const string ProductNameDuplicate = "product.name_duplicate";
     public const string ProductNoActiveVariant = "product.no_active_variant";
 
-    // Variants.
+    // Variants and stock.
     public const string SkuDuplicate = "sku.duplicate";
     public const string VariantDuplicate = "variant.duplicate";
+    public const string VariantNotFound = "variant.not_found";
+    public const string VariantConcurrencyConflict = "variant.concurrency_conflict";
+    public const string StockInsufficient = "stock.insufficient";
 }

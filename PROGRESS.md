@@ -31,7 +31,8 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   OpenAPI + Swagger UI (Development), CORS from config (exposes `ETag`, `Location`), `/health` with DB check,
   static files, Serilog console + request logging (outermost, so handled 4xx are logged with their real status)
 - Products API (`/api/v1/products`), `ProductsController` + `ProductService`:
-  - `GET /{id}`: product + variants + images (one projected, untracked query); `ETag` = xmin; `If-None-Match` → 304
+  - `GET /{id}`: product + variants + images (one projected, untracked query); `ETag` = product xmin (for If-Match);
+    `Cache-Control: no-cache`; no If-None-Match/304 (removed in B4, see slice log)
   - `POST`: product with 1–50 variants in one `SaveChanges` → 201 + `Location` + `ETag`
   - `PUT /{id}`: product fields only; `If-Match` required (missing → 428 `request.if_match_required`,
     stale/invalid/`*` → 412 `product.concurrency_conflict`); EF sends `UPDATE ... WHERE id = @id AND xmin = @version`;
@@ -61,6 +62,23 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
   - list items: min/max price, total stock, variant count, first image as thumbnail — all computed in SQL
     (`AsNoTracking` + projection, `COUNT(*)` + one page query; the page query is skipped when the page is empty)
   - `ILIKE` lives in `AppDbContext.ProductsWithNameContaining` (Npgsql-specific, kept out of Application)
+- Variants (`VariantsController` + `VariantService`):
+  - `POST /api/v1/products/{productId}/variants` (same body and rules as variants on product create) → 201,
+    `Location` = the product, `ETag` = variant version; unknown product → 404; same size/colour in the product
+    (colour case-insensitive, `Product.HasVariantWith`) → 409 `variant.duplicate`; SKU taken (also by deleted
+    products) → 409 `sku.duplicate` with `field: sku`
+  - `PUT /api/v1/products/{productId}/variants/{variantId}` (size, colour, price, isActive; SKU and stock cannot
+    change here): `If-Match` = variant version (428/412 `variant.concurrency_conflict`, xmin in the UPDATE WHERE);
+    deactivating the last active variant of an Active product → 422 `product.no_active_variant`; 200 + new `ETag`
+- Stock: `POST /api/v1/variants/{variantId}/stock-adjustments { delta, reason }` → 200 `{ variantId, stock }`:
+  - ONE parameterised SQL statement in `StockWriter` (behind `IStockWriter`):
+    `UPDATE product_variants SET stock = stock + @delta WHERE id = @id AND stock + @delta >= 0 AND <product not
+    deleted> RETURNING stock`; no read-modify-write in C#; CHECK (stock >= 0) is the backstop
+  - 0 rows → variant missing or product deleted → 404 `variant.not_found`, else 422 `stock.insufficient` with
+    `currentStock`; delta non-zero and |delta| ≤ 10,000, reason required (≤ 200) → 400 otherwise
+  - verified: 100 parallel −1 on stock 10 → exactly 10×200, 90×422, final stock 0
+  - reason written to the structured log (no stock ledger in v1)
+- `ETagHelper.ParseIfMatch` shared by product and variant updates (428 missing, 412 unparseable/stale)
 
 ## Simplified on purpose (v1)
 
@@ -80,6 +98,14 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 - Category filter covers two levels (category + direct children), matching the seeded tree
 - Variant subqueries in the list repeat a join to `products` for the soft-delete filter (cheap PK lookups,
   kept so a deleted product's variants can never leak)
+- No stock ledger/history: the adjustment reason is only logged (a `stock_movements` table is the improvement)
+- A variant's version (xmin) also changes on every stock adjustment, so editing a variant whose stock moved since
+  it was loaded returns 412 (safe, but can ask the admin to reload more often)
+- Size/colour uniqueness ignores colour case in code only; the database index is case-sensitive, so two
+  simultaneous requests with "Red" and "red" could both succeed
+- "Active product needs an active variant" is checked per request: two admins deactivating the last two
+  active variants at the same moment could both succeed (would need a lock on the product row)
+- GET /products/{id} has no If-None-Match/304 (removed in B4, see slice log)
 - Missing-property errors from the JSON serializer are reported under `$` without the field name
   (the generic message hides .NET type names)
 
@@ -99,3 +125,4 @@ Updated by Claude Code after every slice. Used to keep the docs honest:
 | B1 review fixes | Done | Post-merge review with the new project skills. ef-migration checklist passed (snake_case, CHECKs, partial/GIN/trigram indexes, no real xmin column, no pending model changes). Fixed: inline error codes → `ErrorCodes` constants (generic codes renamed to "area.reason"); `DatabaseSeeder.SeedAsync` split (data moved to `CreateProducts`), re-verified on a throwaway DB (6/12/33). |
 | B2 Product CRUD | Done | 22 curl scenarios pass (200/201/204/304/400/404/409/412/422/428), incl. reuse of a deleted product's slug (201) and of its SKU (409). Race: 5 parallel PUTs with one ETag → 1×200, 4×412. Log clean (0 WRN/ERR). Fixed on the way: request logging logged handled 4xx as 500 (pipeline order); OpenAPI showed enums as integers (MVC vs HTTP JSON options); EF logged expected unique violations at Error. Deferred by plan: integration tests (B6), cache invalidation (B5, no cache yet), `ProductListItemDto` (B3). |
 | B3 Product list | Done | 22 list scenarios pass (filters, sorts, paging, past-the-end page, 6×400). Verified escaping: "50%" matches only the literal, "50_" matches nothing. EXPLAIN shows `ix_products_name_trgm` serving `ILIKE` (on 12 rows the planner may prefer the partial slug index). OpenAPI lists camelCase query params and `PagedResponseOfProductListItemDto`. Fixed on the way: two-argument `EF.Functions.ILike` generates `ESCAPE ''` (escaping off) → pass `\` explicitly. Tests deferred to B6. |
+| B4 Variants + stock | Done | 24 scenarios pass (201/200/400/404/409/412/422/428). Stock race: 100 parallel −1 on stock 10 → exactly 10×200, 90×422, final 0 (counted with one result file per request). Log clean. Design change (agreed): GET /products/{id} no longer answers 304 — its ETag is the product row version, which variant/stock changes do not touch, so a 304 could serve stale stock; now `Cache-Control: no-cache`, ETag kept for If-Match (CLAUDE.md, plan.md updated). Stock SQL extends the CLAUDE.md statement with a soft-delete EXISTS (raw SQL bypasses query filters). POST variant reuses `CreateVariantRequest`. Tests deferred to B6, cache invalidation to B5. |
