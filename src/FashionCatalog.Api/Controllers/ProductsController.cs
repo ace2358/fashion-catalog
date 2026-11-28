@@ -50,25 +50,19 @@ public sealed class ProductsController(ProductService productService) : Controll
         return await productService.ListAsync(query, cancellationToken);
     }
 
-    /// <summary>Product with its variants and images. Returns the version as ETag; 304 if If-None-Match matches.</summary>
+    /// <summary>
+    /// Product with its variants and images. The ETag is the product row version, to send back as If-Match
+    /// on PUT. No If-None-Match/304: variants and stock change without changing the product version,
+    /// so a 304 could hand out stale stock. Cache-Control: no-cache stops browsers reusing a stored copy.
+    /// </summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<ProductDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, ProblemJson)]
-    public async Task<ActionResult<ProductDto>> GetByIdAsync(
-        Guid id,
-        [FromHeader(Name = "If-None-Match")] string? ifNoneMatch,
-        CancellationToken cancellationToken)
+    public async Task<ActionResult<ProductDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var product = await productService.GetByIdAsync(id, cancellationToken);
         Response.Headers.ETag = ETagHelper.Format(product.Version);
-
-        // The client already has this version: no body needed.
-        if (ETagHelper.Matches(ifNoneMatch, product.Version))
-        {
-            return StatusCode(StatusCodes.Status304NotModified);
-        }
-
+        Response.Headers.CacheControl = "no-cache";
         return product;
     }
 

@@ -42,6 +42,7 @@ public static class DependencyInjection
 
         // Services ask for IAppDbContext; it is the same scoped AppDbContext instance.
         services.AddScoped<IAppDbContext>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
+        services.AddScoped<IStockWriter, StockWriter>();
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database");
